@@ -3,7 +3,8 @@ import GiveConditionHandler from "../../game/handlers/GiveConditionHandler.js";
 import { buildStateView } from "../../game/net/protocol.js";
 import CombatSlotService from "../../game/services/CombatSlotService.js";
 import ZoneService from "../../game/services/ZoneService.js";
-import { setupGameWithHands } from "../../game/tests/utils.js";
+import { getCardIdByName, setupGameWithHands } from "../../game/tests/utils.js";
+import Card from "../../game/Card.js";
 import { moveKey, projectTurnOptions } from "../turnOptions.js";
 
 /**
@@ -429,6 +430,59 @@ describe("projectTurnOptions — contract with the engine's validators", () => {
       data: { unitId, positionCode: "spear-bearer" },
     });
     expect(refusal?.message).toMatch(/combat slot/i);
+  });
+
+  test("a switch into a full line is dropped, and the engine refuses the move it dropped", () => {
+    const build = () =>
+      seatFor({
+        hand: [
+          "Test Multi Position",
+          "Test Spear Bearer",
+          "Test Light Bearer",
+          "Test Affiliation Kin",
+          "Test Yeo Goseng",
+          "Test Landmark Unit",
+        ],
+        deploy: [
+          ["Test Multi Position", "fisherman"],
+          ["Test Spear Bearer", "spear-bearer"],
+          ["Test Light Bearer", "light-bearer"],
+          ["Test Affiliation Kin", "spear-bearer"],
+          ["Test Yeo Goseng", "light-bearer"],
+          ["Test Landmark Unit", "landmark"],
+        ],
+        extraDraw: 1,
+        emptyHand: true,
+        shinsu: 5,
+      });
+
+    IdFactory.resetAll();
+    const view = buildStateView({ game: build(), revision: 1, username: SEAT });
+    expect(view.you.field.backline).toHaveLength(5);
+    const unitId = view.you.field.frontline[0].id;
+    expect(ofType(projectTurnOptions(view), "switch-position-action")).toHaveLength(0);
+
+    IdFactory.resetAll();
+    const refusal = runMove(build(), { type: "switch-position-action", data: { unitId, positionCode: "spear-bearer" } });
+    expect(refusal?.message).toMatch(/full/i);
+  });
+
+  test("a conduit in hand deploys through its backline slot", () => {
+    // The Conduit is unreachable, so no deck deals it: it reaches the hand directly.
+    const build = () => {
+      const game = seatFor({ emptyHand: true, shinsu: 10 });
+      const cardId = getCardIdByName("Test Conduit");
+      ZoneService.addToHand(game.playerStates[SEAT], new Card(cardId, game.cards[cardId], SEAT, game.eventBus));
+      return game;
+    };
+    const { view, moves, replays } = expectAllAccepted(build);
+
+    const deploys = ofType(moves, "deploy-unit-action");
+    expect(deploys).toEqual([
+      { type: "deploy-unit-action", data: { handId: handCardId(view, "Test Conduit"), placedPositionCode: "conduit" } },
+    ]);
+    const deployed = replays.get(moveKey(deploys[0])).playerStates[SEAT].field.backline;
+    expect(deployed.some((unit) => unit.card.name === "Test Conduit")).toBe(true);
   });
 
   test("a full line keeps the deploy in the pool and asks the engine's line_overflow decision", () => {

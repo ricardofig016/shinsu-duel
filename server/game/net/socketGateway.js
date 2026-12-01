@@ -88,10 +88,11 @@ export default class SocketGateway {
   #waitingRoom = new Map();
 
   /**
-   * roomCode → the bot seat assembled for a bot room. One bot seat lives per
-   * room for the process lifetime: its controller keeps reacting across
-   * reconnects and across a dev-room restart's replacement session, while
-   * every submission resolves the registry's current session fresh.
+   * roomCode → `{ seat, args }`: the bot seat assembled for a bot room's
+   * current session and the arguments that assembled it. The seat persists
+   * across reconnects; a dev-room restart stops it and assembles a fresh one
+   * from the same arguments, so the replacement game starts from a fresh
+   * controller and the room seed's own bot rng.
    */
   #botSeats = new Map();
 
@@ -231,8 +232,8 @@ export default class SocketGateway {
       this.#absorbWaiting(session);
       this.#attachConnection(session, username, connection);
       if (botSeat) {
-        // Idempotent: the controller connection persists across reconnects
-        // and across a dev-room restart's connection move.
+        // Idempotent: the controller connection persists across reconnects;
+        // a dev-room restart attaches the seat it reassembles itself.
         session.attach(botSeat.seatName, botSeat.controller.connection);
       }
 
@@ -255,26 +256,48 @@ export default class SocketGateway {
   }
 
   /**
-   * The room's bot seat, assembled on the first connection and reused for the
-   * process lifetime. Assembling validates the room's bot spec and throws on
-   * a record this server cannot honor; the caller refuses the connection.
+   * The room's bot seat, assembled on the first connection and reused across
+   * reconnects until a dev-room restart replaces it. Assembling validates the
+   * room's bot spec and throws on a record this server cannot honor; the
+   * caller refuses the connection.
    *
    * @param {string} roomCode the room code
    * @param {object} room the room record
    * @param {string} opponentName the human seat the bot plays against
    */
   #botSeatFor(roomCode, room, opponentName) {
-    const existing = this.#botSeats.get(roomCode);
+    const existing = this.#botSeat(roomCode);
     if (existing) return existing;
-    const seat = this.#createBotSeat({
+    const args = {
       roomCode,
       spec: room.bot,
       seed: room.seed,
       opponentName,
       registry: this.#registry,
       submitter: this,
-    });
-    this.#botSeats.set(roomCode, seat);
+    };
+    const seat = this.#createBotSeat(args);
+    this.#botSeats.set(roomCode, { seat, args });
+    return seat;
+  }
+
+  /** The room's current bot seat, or null for a room without one. */
+  #botSeat(roomCode) {
+    return this.#botSeats.get(roomCode)?.seat ?? null;
+  }
+
+  /**
+   * Replace a room's bot seat with a freshly assembled one, stopping the old
+   * controller so nothing it scheduled reaches the replacement session.
+   * Returns the fresh seat, or null for a room without a bot. Throws, leaving
+   * the old seat in place, when the seat cannot be assembled.
+   */
+  #reassembleBotSeat(roomCode) {
+    const entry = this.#botSeats.get(roomCode);
+    if (!entry) return null;
+    const seat = this.#createBotSeat(entry.args);
+    entry.seat.controller.stop();
+    this.#botSeats.set(roomCode, { seat, args: entry.args });
     return seat;
   }
 
@@ -517,15 +540,26 @@ export default class SocketGateway {
    * one, which puts both seats back in the pre-game deck-selection phase. A
    * restart is deliberately not an engine action — it replaces the game rather
    * than mutating it — so the dropped session's replay artifact ends where it
-   * ended and the new game records its own.
+   * ended and the new game records its own. A bot room's seat is replaced by a
+   * freshly assembled one, assembled before the session is dropped so a seat
+   * that fails to assemble leaves the room as it was.
    */
   submitDebugRestart({ session, username, connection }) {
     if (!this.#isDevRoom(session, connection)) return;
     if (!this.#isPlaying(session, username, connection)) return;
 
     const { roomCode, usernames, seed } = session;
+    const previousBot = this.#botSeat(roomCode);
     const seats = session.connections();
 
+    let bot;
+    try {
+      bot = this.#reassembleBotSeat(roomCode);
+    } catch (error) {
+      this.#log("error", `SocketGateway: bot seat for room ${roomCode} failed to reassemble`, { error: error.message });
+      connection.send(EVENTS.GAME_ERROR, buildError("The restart failed: this room's bot could not be reassembled."));
+      return;
+    }
     this.#dropSession(session);
 
     const restarted = this.#registry.ensureSession({
@@ -534,7 +568,11 @@ export default class SocketGateway {
       seed,
       createGame: this.#createGame,
     });
-    for (const { username: seat, connection: attached } of seats) this.#attachConnection(restarted, seat, attached);
+    for (const { username: seat, connection: attached } of seats) {
+      if (previousBot && seat === previousBot.seatName) continue;
+      this.#attachConnection(restarted, seat, attached);
+    }
+    if (bot) restarted.attach(bot.seatName, bot.controller.connection);
 
     this.#broadcastDeckStatus(restarted);
   }
@@ -624,7 +662,7 @@ export default class SocketGateway {
    * identity out of it (see `buildDeckStatus`).
    */
   #deckStatusPayload(session, viewer) {
-    const botSeat = this.#botSeats.get(session.roomCode) ?? null;
+    const botSeat = this.#botSeat(session.roomCode);
     return buildDeckStatus({
       dev: isDevRoomCode(session.roomCode),
       viewer,
@@ -759,7 +797,7 @@ export default class SocketGateway {
   async #resolveStart(session) {
     const dev = isDevRoomCode(session.roomCode);
     const bySlug = buildSlugIndex(this.#catalog);
-    const botSeat = this.#botSeats.get(session.roomCode) ?? null;
+    const botSeat = this.#botSeat(session.roomCode);
     const decks = {};
     const reveal = [];
     let humanDeck = null;
@@ -773,7 +811,7 @@ export default class SocketGateway {
         if (cardIds.some((cardId) => cardId === undefined)) return null;
         decks[username] = cardIds;
         reveal.push({ username, deckName: resolved.name, fan: buildDeckFanSlugs(resolved.cards, this.#catalog) });
-        if (!resolved.legal) enforceDeckRules = false;
+        if (resolved.illegal) enforceDeckRules = false;
         continue;
       }
 

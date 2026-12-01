@@ -1,5 +1,6 @@
 import GameState from "../../GameState.js";
 import CombatSlotService from "../../services/CombatSlotService.js";
+import ZoneService from "../../services/ZoneService.js";
 import SeededRng from "../../utils/SeededRng.js";
 import { advanceToRound, createLegalDeck, deployUnit, expectShinsuState, getCardIdByName, setupGameWithHands, cards } from "../utils.js";
 
@@ -603,6 +604,54 @@ describe("client state projections", () => {
       expect(view().runtimeAffiliations).toEqual([]);
       expect(view().runtimeAttributes).toEqual([]);
     }
+  });
+
+  describe("an own unit's switch destinations", () => {
+    const destinations = (game, unit) =>
+      [...game.getClientState("Alice").you.field.frontline, ...game.getClientState("Alice").you.field.backline]
+        .find((u) => u.id === unit.id).switchDestinations;
+
+    test("lists the other printed positions with room, and the opponent's view carries none", () => {
+      const game = setupGameWithHands({ Alice: ["Test Multi Position"] });
+      const unit = deployUnit(game, "Alice", "Test Multi Position", "fisherman");
+
+      expect(destinations(game, unit)).toEqual(["spear-bearer"]);
+      const seen = game.getClientState("Bob").opponent.field.frontline.find((u) => u.id === unit.id);
+      expect(seen).not.toHaveProperty("switchDestinations");
+    });
+
+    test("drops a position on a full line", () => {
+      const backliners = [
+        ["Test Spear Bearer", "spear-bearer"],
+        ["Test Light Bearer", "light-bearer"],
+        ["Test Affiliation Kin", "spear-bearer"],
+        ["Test Yeo Goseng", "light-bearer"],
+        ["Test Landmark Unit", "landmark"],
+      ];
+      const game = setupGameWithHands({ Alice: ["Test Multi Position", ...backliners.map(([name]) => name)] });
+      ZoneService.draw(game.playerStates.Alice, 1, game);
+      const unit = deployUnit(game, "Alice", "Test Multi Position", "fisherman");
+      for (const [name, position] of backliners) deployUnit(game, "Alice", name, position);
+      expect(game.playerStates.Alice.field.backline).toHaveLength(5);
+
+      expect(destinations(game, unit)).toEqual([]);
+    });
+
+    test("is empty for a Rooted unit or a spent departure slot", () => {
+      const game = setupGameWithHands({ Alice: ["Test Multi Position"] });
+      const unit = deployUnit(game, "Alice", "Test Multi Position", "fisherman");
+
+      CombatSlotService.consume(game.playerStates.Alice, "fisherman");
+      expect(destinations(game, unit)).toEqual([]);
+
+      const rooted = setupGameWithHands({ Alice: ["Test Multi Position"] });
+      const rootedUnit = deployUnit(rooted, "Alice", "Test Multi Position", "fisherman");
+      rooted.modifierStack.apply({
+        sourceId: "System", sourceType: "system", targetId: rootedUnit.id,
+        type: "condition", key: "rooted", value: 1,
+      });
+      expect(destinations(rooted, rootedUnit)).toEqual([]);
+    });
   });
 
   test("runtime codes the unit's card already prints are not repeated, and duplicates squash", () => {

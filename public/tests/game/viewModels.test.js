@@ -290,6 +290,13 @@ describe("buildUnitViewModel", () => {
     expect(model.deployLines).toEqual(["frontline", "backline"]);
   });
 
+  test("carries the engine's switch destinations, and none when the view has none", () => {
+    expect(buildUnitViewModel({ ...unitView, switchDestinations: ["light_bearer"] }).switchDestinations).toEqual([
+      "light_bearer",
+    ]);
+    expect(buildUnitViewModel(unitView).switchDestinations).toEqual([]);
+  });
+
   test("defaults missing optional fields for landmark-style units", () => {
     const model = buildUnitViewModel({
       id: "unit-2",

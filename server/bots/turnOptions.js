@@ -20,10 +20,11 @@
  *    engine applies the rule in `LifecycleEngine.attachEquipment`, and the view
  *    ships a landmark's rules as display segments, so no check can be built
  *    from it.
- *  - Capacity is not a filter. A full line substitutes rather than refusing
- *    (RULES.md §Battlefield 6), so an overflowing deploy stays in the pool and
- *    the engine answers it with the `line_overflow` decision its controller
- *    resolves.
+ *  - Capacity does not filter deploys. A full line substitutes rather than
+ *    refusing (RULES.md §Battlefield 6), so an overflowing deploy stays in the
+ *    pool and the engine answers it with the `line_overflow` decision its
+ *    controller resolves. Switches come from each unit's `switchDestinations`,
+ *    which the engine projects without full lines (§Battlefield 7).
  */
 
 import { KIND_LINES } from "../game/placement.js";
@@ -113,7 +114,7 @@ export function projectTurnOptions(view) {
     }
   });
 
-  for (const unit of ownUnits) moves.push(...switchMoves(unit, you));
+  for (const unit of ownUnits) moves.push(...switchMoves(unit));
 
   hand.forEach((card, handId) => {
     moves.push(...deployMoves(card, handId, totalShinsu, deployedNames));
@@ -243,19 +244,17 @@ function conditionMagnitude(unit, key) {
 // ── Position switches ───────────────────────────────────────────────────────
 
 /**
- * One `switch-position-action` per other position the unit prints.
- *
- * A switch spends the combat slot of the position it leaves, and a spent
- * departure slot admits no switch (RULES.md §Combat Slots 6). The destination's
- * slot is deliberately not read: arriving in a spent position is legal, so a
- * spent destination never removes a move from the pool.
+ * One `switch-position-action` per destination the seat view projects for the
+ * unit. `GameState` resolves that list from the engine's own rules: none for a
+ * Rooted unit or a spent departure slot (RULES.md §Combat Slots 6), and no
+ * position on a full line (§Battlefield 7). A spent destination slot never
+ * removes a destination: arriving in a spent position is legal.
  */
-function switchMoves(unit, you) {
-  if (hasCondition(unit, "rooted")) return [];
-  if (!positionSlotAvailable(you, unit.placedPositionCode)) return [];
-  return Object.keys(unit.card?.positions ?? {})
-    .filter((positionCode) => positionCode !== unit.placedPositionCode)
-    .map((positionCode) => ({ type: "switch-position-action", data: { unitId: unit.id, positionCode } }));
+function switchMoves(unit) {
+  return (unit.switchDestinations ?? []).map((positionCode) => ({
+    type: "switch-position-action",
+    data: { unitId: unit.id, positionCode },
+  }));
 }
 
 // ── Deploys ─────────────────────────────────────────────────────────────────
@@ -288,7 +287,7 @@ function deployMoves(card, handId, totalShinsu, deployedNames) {
  * code (`buildPlacementRegistry` composes one kind slot per line), and the
  * code is symbolic — the resolved line decides the destination, and the engine
  * ignores the code for every non-standard kind. A kind the registry offers no
- * slot for (the Conduit) has no deploy move.
+ * slot for has no deploy move.
  */
 function nonStandardSlotCode(card) {
   const rule = Object.hasOwn(KIND_LINES, card.kind) ? KIND_LINES[card.kind] : null;

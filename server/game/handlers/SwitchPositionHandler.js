@@ -1,6 +1,7 @@
 import BaseHandler from "./BaseHandler.js";
 import LifecycleEngine from "../services/LifecycleEngine.js";
 import EVT from "../EventCatalog.js";
+import { switchDestinations } from "../placement.js";
 
 /**
  * Forces a unit to switch to one of its other printed positions.
@@ -32,12 +33,11 @@ export default class SwitchPositionHandler extends BaseHandler {
       return { switched: false, reason: "rooted" };
     }
 
-    const positions = Object.keys(unit.card.positions || {})
-      .filter((p) => p !== unit.placedPositionCode)
-      .filter((p) => {
-        const line = gameState.constructor.positions[p]?.line;
-        return line && gameState.playerStates[unit.owner]?.field?.[line]?.length < 5;
-      });
+    const positions = switchDestinations(
+      unit,
+      gameState.constructor.positions,
+      gameState.playerStates[unit.owner]?.field
+    );
 
     if (positions.length === 0) return { switched: false, reason: "no legal position" };
 

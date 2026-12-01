@@ -25,17 +25,53 @@ const LINE_ORDER = [FRONTLINE, BACKLINE];
  *   shinheuh authors its line on each card, so its card is the authority and
  *   these two lines are the generic descriptor the board offers.
  * - `slot` tracks hand-deployability onto the player's OWN board: the registry
- *   offers a slot only for a kind a player can deploy from hand. `conduit` is
- *   false because the Jeonsulsa attribute engine summons it onto the *enemy*
- *   backline and no shipped card puts one in a player's hand; if future content
- *   lets a player deploy a conduit from hand it becomes `slot: true` and nothing
- *   else changes.
+ *   offers a slot only for a kind a player can deploy from hand. Every kind is
+ *   hand-deployable today; the Conduit is usually summoned by the Jeonsulsa
+ *   engine, but one that reaches a hand deploys like any unit.
  */
 export const KIND_LINES = {
   shinheuh: { lines: [FRONTLINE, BACKLINE], slot: true },
   landmark: { lines: [BACKLINE], slot: true },
-  conduit: { lines: [BACKLINE], slot: false },
+  conduit: { lines: [BACKLINE], slot: true },
 };
+
+/** The most units a field line holds (RULES.md §Battlefield 2). */
+export const LINE_CAPACITY = 5;
+
+/**
+ * Whether a field line has room for one more unit. A unit already on the line
+ * is not counted against itself, so moving within a line never reads as
+ * entering a full one. Units are matched by id, which keeps the check valid on
+ * engine state and on a seat view alike.
+ *
+ * @param {{ [line: string]: Array<{ id: string }> }} field the owner's field
+ * @param {string} line the destination line
+ * @param {{ id: string }|null} [mover] the unit entering the line, if it is already on the field
+ * @returns {boolean}
+ */
+export function lineHasRoom(field, line, mover = null) {
+  const occupants = field?.[line];
+  if (!Array.isArray(occupants)) return false;
+  const counted = mover ? occupants.filter((unit) => unit?.id !== mover.id) : occupants;
+  return counted.length < LINE_CAPACITY;
+}
+
+/**
+ * The positions a deployed standard unit may switch to: every other position
+ * its card prints whose line has room for it (RULES.md §Battlefield 7).
+ *
+ * @param {{ id: string, placedPositionCode: string|null, card: { positions?: object } }} unit
+ * @param {{ [code: string]: { line: string } }} positions the position catalog
+ * @param {{ [line: string]: Array<{ id: string }> }} field the unit owner's field
+ * @returns {string[]} destination position codes, in printed order
+ */
+export function switchDestinations(unit, positions, field) {
+  return Object.keys(unit?.card?.positions ?? {}).filter((code) => {
+    if (code === unit.placedPositionCode) return false;
+    const line = positions?.[code]?.line;
+    return Boolean(line) && lineHasRoom(field, line, unit);
+  });
+}
 
 /** De-duplicate line codes, keeping first-occurrence order. */
 const unique = (values) => [...new Set(values)];

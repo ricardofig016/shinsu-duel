@@ -30,6 +30,7 @@ import createActionRegistry from "./registries/actionRegistry.js";
 import Logger from "./Logger.js";
 import Card from "./Card.js";
 import { isTestCard } from "../utils/test-card.js";
+import { switchDestinations } from "./placement.js";
 
 /**
  * Explicit lifecycle state for the game engine.
@@ -466,14 +467,8 @@ export default class GameState {
           }
         : null,
       field: {
-        frontline: playerState.field.frontline.map((unit) => ({
-          ...this.#projectPublicUnit(unit, username),
-          grantedAbilities: this.#getGrantedAbilities(unit.id),
-        })),
-        backline: playerState.field.backline.map((unit) => ({
-          ...this.#projectPublicUnit(unit, username),
-          grantedAbilities: this.#getGrantedAbilities(unit.id),
-        })),
+        frontline: playerState.field.frontline.map((unit) => this.#projectOwnUnit(unit, username, playerState)),
+        backline: playerState.field.backline.map((unit) => this.#projectOwnUnit(unit, username, playerState)),
       },
       hand: playerState.hand.map((card) => this.#projectCard(card, username)),
       shinsu: playerState.shinsu,
@@ -485,6 +480,23 @@ export default class GameState {
     };
   }
 
+  /**
+   * A seat's own field unit: the public projection plus what only its owner
+   * acts on — its granted abilities and the positions a `switch-position-action`
+   * accepts right now. A Rooted unit or a spent departure slot (RULES.md
+   * §Combat Slots 6) admits none; otherwise every other printed position whose
+   * line has room (§Battlefield 7).
+   */
+  #projectOwnUnit(unit, username, playerState) {
+    const canLeave =
+      !this.modifierStack.has(unit.id, "condition", "rooted") &&
+      CombatSlotService.isAvailable(playerState, unit.placedPositionCode);
+    return {
+      ...this.#projectPublicUnit(unit, username),
+      grantedAbilities: this.#getGrantedAbilities(unit.id),
+      switchDestinations: canLeave ? switchDestinations(unit, this.constructor.positions, playerState.field) : [],
+    };
+  }
   /**
    * Project a unit's runtime-granted abilities (e.g. from equipment via
    * `grant_ability`) into client-addressable objects. Each entry uses the

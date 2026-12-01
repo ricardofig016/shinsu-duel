@@ -188,7 +188,7 @@ describe("buildPlacementRegistry", () => {
         iconPath: "/assets/icons/positions/shinheuh.png",
       },
     ]);
-    expect(registry.backline.at(-1)).toEqual({
+    expect(registry.backline.find((slot) => slot.kind === "landmark")).toEqual({
       code: "landmark",
       kind: "landmark",
       lines: ["backline"],
@@ -197,12 +197,14 @@ describe("buildPlacementRegistry", () => {
     });
   });
 
-  test("gives no slot to a kind that cannot be deployed from hand", () => {
+  test("gives the conduit a backline slot and the standard kind none of its own", () => {
     const registry = buildPlacementRegistry(POSITIONS, KINDS);
-    const codes = [...registry.frontline, ...registry.backline].map((slot) => slot.code);
 
-    expect(codes).not.toContain("conduit");
-    expect(codes).not.toContain("standard");
+    expect(registry.backline.filter((slot) => slot.kind === "conduit")).toEqual([
+      { code: "conduit", kind: "conduit", lines: ["backline"], name: "Conduit", iconPath: "/assets/icons/positions/conduit.png" },
+    ]);
+    expect(registry.frontline.some((slot) => slot.kind === "conduit")).toBe(false);
+    expect([...registry.frontline, ...registry.backline].map((slot) => slot.code)).not.toContain("standard");
   });
 
   test("copies the caller's icons and falls back to the code for a name", () => {

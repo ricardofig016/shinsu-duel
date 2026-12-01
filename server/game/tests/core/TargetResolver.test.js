@@ -410,6 +410,19 @@ describe("TargetResolver.resolveTargets — remaining descriptors", () => {
     expect(targets).toEqual([]);
   });
 
+  test("can_switch filter keeps a unit whose other position is on its own full line", () => {
+    const source = unit("s", game.usernames[0]);
+    const mover = unit("sw", game.usernames[1], "fisherman", { positions: { fisherman: {}, scout: {} } });
+    game.playerStates[game.usernames[0]].field.frontline = [source];
+    game.playerStates[game.usernames[1]].field.frontline = [
+      mover,
+      ...["f1", "f2", "f3", "f4"].map((id) => unit(id, game.usernames[1], "scout")),
+    ];
+
+    const targets = TargetResolver.resolveTargets(game, { target: "all_enemies", sourceUnit: source, canSwitch: true });
+    expect(targets.map((t) => t.id)).toContain("sw");
+  });
+
   test("applies rank filter", () => {
     const source = unit("s", game.usernames[0]);
     const ranker = unit("r", game.usernames[1], "scout", { card: { rank: "ranker" } });

@@ -38,6 +38,7 @@ describe("bot rooms over the wire", () => {
   /** Wrap a bot seat so every event delivered to its connection is recorded. */
   const recordingSeat = (seat) => {
     const controller = {
+      stop: () => seat.controller.stop(),
       get connection() {
         return {
           send: (event, payload) => {
@@ -50,7 +51,20 @@ describe("bot rooms over the wire", () => {
     return { ...seat, controller };
   };
 
-  const bootHarness = async ({ record = false, botDeckMethod = null } = {}) => {
+  /** The arguments of every game the harness created, in creation order. */
+  let createdGames;
+
+  /** Every bot seat the factory assembled, in assembly order. */
+  let assembledSeats;
+
+  /**
+   * Boot the harness. `assemblyLimit` makes the bot factory throw once that
+   * many seats were assembled, which is how a test breaks a restart's
+   * reassembly.
+   */
+  const bootHarness = async ({ record = false, botDeckMethod = null, assemblyLimit = Infinity } = {}) => {
+    createdGames = [];
+    assembledSeats = [];
     let factory = createRealBotSeat;
     if (botDeckMethod) {
       const inner = factory;
@@ -60,10 +74,19 @@ describe("bot rooms over the wire", () => {
       const inner = factory;
       factory = (args) => recordingSeat(inner(args));
     }
+    const assemble = factory;
+    factory = (args) => {
+      if (assembledSeats.length >= assemblyLimit) throw new Error("the bot roster is out of bots");
+      const seat = assemble(args);
+      assembledSeats.push(seat);
+      return seat;
+    };
     harness = await createNetHarness({
-      createGame: ({ roomCode, usernames, seed, decks, enforceDeckRules }) =>
-        createSeededGame({ roomCode, usernames, seed, decks, enforceDeckRules, cards }),
-      ...(factory !== createRealBotSeat ? { createBotSeat: factory } : {}),
+      createGame: ({ roomCode, usernames, seed, decks, enforceDeckRules }) => {
+        createdGames.push({ roomCode, enforceDeckRules });
+        return createSeededGame({ roomCode, usernames, seed, decks, enforceDeckRules, cards });
+      },
+      createBotSeat: factory,
     });
   };
 
@@ -237,8 +260,8 @@ describe("bot rooms over the wire", () => {
     expect(alice.payloadsOf(EVENTS.GAME_ERROR)).toHaveLength(0);
   });
 
-  test("a drunk bot plays its turns from the view-verifiable pool", async () => {
-    await bootHarness();
+  test("a drunk bot plays real moves, not just passes, and its legal generated deck enforces deck rules", async () => {
+    await bootHarness({ record: true });
     const { alice } = await connectBotRoom({ bot: "drunk", deckMethod: "generated" });
     const deck = await harness.createDeck("Alice", "Alice's deck", harness.legalDeckSlugs());
     harness.selectDeck(alice, deck.id);
@@ -257,9 +280,17 @@ describe("bot rooms over the wire", () => {
       "the game never reached a later round; the drunk bot is not driving its turns.",
       8000
     );
-    // Every bot move the engine accepted, whatever it was, left the room
-    // error-free — the pool only emits moves the seat can verify.
     expect(alice.payloadsOf(EVENTS.GAME_ERROR)).toHaveLength(0);
+
+    // A normal room with two legal decks plays under the deck rules.
+    expect(createdGames.map((game) => game.enforceDeckRules)).toEqual([true]);
+
+    // The bot did more than pass: some view it was handed shows a unit it put
+    // on its own field.
+    const ownUnits = botDeliveries
+      .filter(({ event }) => event === EVENTS.GAME_UPDATE)
+      .map(({ payload }) => payload.you.field.frontline.length + payload.you.field.backline.length);
+    expect(Math.max(0, ...ownUnits)).toBeGreaterThan(0);
   });
 
   test("a broken bot record refuses the connection instead of half-seating the room", async () => {
@@ -277,7 +308,7 @@ describe("bot rooms over the wire", () => {
     expect(harness.registry.get(roomCode)).toBeNull();
   });
 
-  test("a dev-room restart moves the bot seat into the replacement session and it plays again", async () => {
+  test("a dev-room restart replaces a stopped bot with a fresh seat that plays again", async () => {
     await bootHarness();
     const roomCode = harness.createRoom({ roomCode: "TESTROOM01", opponent: "bot", bot: "whatever", deckMethod: "mirror" });
     harness.joinRoom(roomCode, "Alice");
@@ -289,6 +320,10 @@ describe("bot rooms over the wire", () => {
       "the first game never started."
     );
     const previous = harness.registry.get(roomCode);
+
+    // A finished game stops its bot for good; the restart must not inherit that.
+    expect(assembledSeats).toHaveLength(1);
+    assembledSeats[0].controller.stop();
 
     alice.emit(EVENTS.GAME_DEBUG_RESTART);
     await harness.waitFor(
@@ -322,6 +357,51 @@ describe("bot rooms over the wire", () => {
       "the bot never passed after the restart."
     );
     expect(alice.payloadsOf(EVENTS.GAME_ERROR)).toHaveLength(0);
+
+    // The replacement is a fresh seat with its own rng, restarted from the seed.
+    expect(assembledSeats).toHaveLength(2);
+    expect(assembledSeats[1].controller).not.toBe(assembledSeats[0].controller);
+    expect(assembledSeats[1].rng).not.toBe(assembledSeats[0].rng);
+    expect(harness.registry.get(roomCode).connectionCount(BOT_WHATEVER)).toBe(1);
+  });
+
+  test("a restart whose bot cannot be reassembled leaves the running game untouched", async () => {
+    await bootHarness({ assemblyLimit: 1 });
+    const roomCode = harness.createRoom({ roomCode: "TESTROOM02", opponent: "bot", bot: "whatever", deckMethod: "mirror" });
+    harness.joinRoom(roomCode, "Alice");
+    const alice = await harness.connectPlayer({ username: "Alice", roomCode });
+    const deck = await harness.createDeck("Alice", "Alice's deck", harness.legalDeckSlugs());
+    harness.selectDeck(alice, deck.id);
+    await harness.waitFor(() => alice.lastPayloadOf(EVENTS.GAME_INIT) !== null, "the game never started.");
+    const running = harness.registry.get(roomCode);
+
+    alice.emit(EVENTS.GAME_DEBUG_RESTART);
+    await harness.waitFor(
+      () => alice.lastPayloadOf(EVENTS.GAME_ERROR) !== null,
+      "the failed restart was never reported."
+    );
+    expect(alice.lastPayloadOf(EVENTS.GAME_ERROR).message).toContain("bot could not be reassembled");
+    expect(harness.registry.get(roomCode)).toBe(running);
+    expect(running.isStarted).toBe(true);
+    expect(running.connectionCount(BOT_WHATEVER)).toBe(1);
+  });
+
+  test("an illegal bot deck in a dev room starts the game without deck rules", async () => {
+    const illegalMethod = {
+      async resolve() {
+        const scout = cards[getCardIdByName("Test Scout")].slug;
+        return { deckId: "bot", name: "Too Many Scouts", cards: Array(30).fill(scout), illegal: true };
+      },
+    };
+    await bootHarness({ botDeckMethod: illegalMethod });
+    const roomCode = harness.createRoom({ roomCode: "TESTROOM03", opponent: "bot", bot: "whatever", deckMethod: "generated" });
+    harness.joinRoom(roomCode, "Alice");
+    const alice = await harness.connectPlayer({ username: "Alice", roomCode });
+    const deck = await harness.createDeck("Alice", "Alice's deck", harness.legalDeckSlugs());
+    harness.selectDeck(alice, deck.id);
+
+    await harness.waitFor(() => alice.lastPayloadOf(EVENTS.GAME_INIT) !== null, "the game never started.");
+    expect(createdGames.map((game) => game.enforceDeckRules)).toEqual([false]);
   });
 
   test("a random-owned bot deck fields one of the human's legal decks at start", async () => {

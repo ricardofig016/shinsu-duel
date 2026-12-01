@@ -5,13 +5,37 @@ import { moveKey, projectTurnOptions } from "../turnOptions.js";
 const PASS = { type: "pass-turn-action", data: {} };
 
 /**
- * The "Drunk" playstyle: each turn a uniformly random pick over the seat's
- * projected move pool; each decision a random valid subset.
+ * How much Drunk favors each move category, highest first. A category's
+ * chance is its weight over the summed weights of the categories that still
+ * have a move, so every category stays reachable and pass is never weighed.
+ * A fire charge is the Hwayeomsa core ability, so it counts as an ability.
+ */
+export const CATEGORY_WEIGHTS = Object.freeze({
+  ability: 5,
+  skill: 4,
+  equip: 3,
+  deploy: 2,
+  switch: 1,
+});
+
+const CATEGORY_OF = Object.freeze({
+  "use-ability-action": "ability",
+  "generate-fire-charge-action": "ability",
+  "play-skill-action": "skill",
+  "equip-equipment-action": "equip",
+  "deploy-unit-action": "deploy",
+  "switch-position-action": "switch",
+});
+
+/**
+ * The "Drunk" playstyle: each turn a weighted random move category, then a
+ * uniformly random move within it; each decision a random valid subset.
  *
  * The pool comes from `server/bots/turnOptions.js`, the one projection of the
  * engine's action preconditions, so this playstyle owns no candidate logic of
- * its own — it only chooses. Pass does nothing, so it is held back until it is
- * the only move left; every other move is equally likely.
+ * its own — it only chooses. Picking the category first keeps a hand full of
+ * deploy and switch variants from drowning out the rarer abilities and skills.
+ * Pass does nothing, so it is held back until it is the only move left.
  */
 export default class DrunkPlaystyle {
   /**
@@ -56,19 +80,35 @@ export default class DrunkPlaystyle {
   }
 
   /**
-   * A uniform pick over the projected pool: the moves `excluded` does not
-   * name, with pass dropped while any other move remains. Pass is the fallback
-   * when nothing is left to choose from.
+   * A weighted category pick over the moves `excluded` does not name, then a
+   * uniform pick within the category. Pass is the answer when no other move
+   * is left.
    */
   #pick(view, rng, excluded) {
-    const offered = projectTurnOptions(view);
     const attempted = excluded instanceof Set ? excluded : new Set(excluded ?? []);
-    const remaining = offered.filter((move) => !attempted.has(moveKey(move)));
-    const playable = remaining.filter((move) => move.type !== "pass-turn-action");
-    const candidates = playable.length > 0 ? playable : remaining;
-    if (candidates.length === 0) return PASS;
+    const remaining = projectTurnOptions(view).filter((move) => !attempted.has(moveKey(move)));
 
-    const index = Math.min(candidates.length - 1, Math.floor(rng.next() * candidates.length));
-    return candidates[index];
+    const byCategory = new Map();
+    for (const move of remaining) {
+      const category = CATEGORY_OF[move.type];
+      if (!category) continue;
+      if (!byCategory.has(category)) byCategory.set(category, []);
+      byCategory.get(category).push(move);
+    }
+    if (byCategory.size === 0) return PASS;
+
+    const categories = Object.keys(CATEGORY_WEIGHTS).filter((category) => byCategory.has(category));
+    const moves = byCategory.get(weightedPick(categories, rng));
+    return moves[Math.min(moves.length - 1, Math.floor(rng.next() * moves.length))];
   }
+}
+
+function weightedPick(categories, rng) {
+  const total = categories.reduce((sum, category) => sum + CATEGORY_WEIGHTS[category], 0);
+  let roll = rng.next() * total;
+  for (const category of categories) {
+    roll -= CATEGORY_WEIGHTS[category];
+    if (roll < 0) return category;
+  }
+  return categories[categories.length - 1];
 }

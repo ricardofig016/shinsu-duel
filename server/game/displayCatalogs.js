@@ -17,6 +17,15 @@ import { RANKS } from "./ranks.js";
  */
 const PLACEHOLDER_ICON_PATH = "/assets/images/placeholder.png";
 
+/** The board's own position placeholder, which a kind slot without art paints. */
+const POSITION_PLACEHOLDER_ICON_PATH = "/assets/icons/positions/placeholder.png";
+
+/** A kind's icon from the positions folder, or null when the folder has none. */
+function kindIcon(fileName) {
+  const icon = getIconPath(fileName, "positions");
+  return icon === PLACEHOLDER_ICON_PATH ? null : icon;
+}
+
 /**
  * The single boundary between shared catalog **mechanics** and shared catalog
  * **copy**.
@@ -152,8 +161,8 @@ function buildRankList(glossaryView) {
  * A kind that is placed on more than one line paints differently per line when
  * the folder carries that line's icon (`frontline-shinheuh.png`,
  * `backline-shinheuh.png`), and otherwise falls back to the kind's own icon
- * (`landmark.png`), then to the placeholder path `getIconPath` returns when the
- * folder carries neither.
+ * (`landmark.png`), then to the board's position placeholder when the folder
+ * carries neither, the same image a position chip without art paints.
  *
  * Which of these kinds earns a slot on which line is the registry's own
  * decision (`KIND_LINES[kind].slot` and `.lines`), so this projection supplies
@@ -169,12 +178,12 @@ function buildKindSlots(glossaryView) {
           code,
           name: glossaryView.kinds[code].name,
           description: glossaryView.kinds[code].description,
-          iconPath: getIconPath(code, "positions"),
+          iconPath: kindIcon(code) ?? POSITION_PLACEHOLDER_ICON_PATH,
           slotIcons: Object.fromEntries(
-            KIND_LINES[code].lines.map((line) => {
-              const lineIcon = getIconPath(`${line}-${code}`, "positions");
-              return [line, lineIcon === PLACEHOLDER_ICON_PATH ? getIconPath(code, "positions") : lineIcon];
-            })
+            KIND_LINES[code].lines.map((line) => [
+              line,
+              kindIcon(`${line}-${code}`) ?? kindIcon(code) ?? POSITION_PLACEHOLDER_ICON_PATH,
+            ])
           ),
         },
       ])

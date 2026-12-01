@@ -128,7 +128,7 @@ describe("buildPlacementSlots", () => {
   });
 
   test("answers a kind the registry carries no slot for with nothing", () => {
-    expect(buildPlacementSlots(REGISTRY, { kind: "conduit", deployLines: ["backline"] })).toEqual([]);
+    expect(buildPlacementSlots(REGISTRY, { kind: "unslotted-kind", deployLines: ["backline"] })).toEqual([]);
     expect(buildPlacementSlots(REGISTRY, LANDMARK, { line: "frontline" })).toEqual([]);
     expect(buildPlacementSlots(REGISTRY, { kind: "landmark" })).toEqual([]);
     expect(buildPlacementSlots(undefined, LANDMARK)).toEqual([]);

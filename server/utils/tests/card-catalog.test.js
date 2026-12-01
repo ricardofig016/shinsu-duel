@@ -294,11 +294,11 @@ describe("placement registry", () => {
     }
   });
 
-  test("carries one kind slot per hand-deployable kind, per line, and never the conduit", () => {
+  test("carries one kind slot per hand-deployable kind, per line", () => {
     const kindSlots = ["frontline", "backline"].flatMap((line) =>
       registrySlots(line).filter((slot) => slot.kind !== "standard")
     );
-    expect(kindSlots.map((slot) => slot.kind).sort()).toEqual(["landmark", "shinheuh", "shinheuh"]);
+    expect(kindSlots.map((slot) => slot.kind).sort()).toEqual(["conduit", "landmark", "shinheuh", "shinheuh"]);
 
     // A kind slot sits on exactly the one line its instance is for, so the
     // reveal match reads the same thing it reads on a position slot.
@@ -325,9 +325,9 @@ describe("placement registry", () => {
       iconPath: "/assets/icons/positions/backline-shinheuh.png",
     });
 
-    // The Conduit is summoned onto the enemy backline by its attribute engine
-    // and no shipped card puts one in a hand, so it earns no drop target.
-    expect(kindSlots.some((slot) => slot.kind === "conduit")).toBe(false);
+    // A Conduit that reaches a hand deploys onto its owner's backline.
+    expect(registrySlots("frontline").some((slot) => slot.kind === "conduit")).toBe(false);
+    expect(registrySlots("backline").filter((slot) => slot.kind === "conduit")).toHaveLength(1);
   });
 
   test("gives every kind slot the kind's own glossary description", () => {
@@ -584,7 +584,7 @@ describe("positions route", () => {
       }
       // A hand shinheuh lands on whichever line the player picked.
       expect(slots.filter((slot) => slot.kind === "shinheuh")).toHaveLength(1);
-      expect(slots.some((slot) => slot.kind === "conduit")).toBe(false);
+      expect(slots.filter((slot) => slot.kind === "conduit")).toHaveLength(line === "backline" ? 1 : 0);
     }
   });
 });

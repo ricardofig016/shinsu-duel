@@ -117,6 +117,9 @@ export function buildUnitViewModel(unit) {
     line: unit.line ?? null,
     placedPositionCode: unit.placedPositionCode ?? null,
     chosenPositionCode: unit.chosenPositionCode ?? null,
+    // The positions an own unit may switch to, as the engine resolved them
+    // (full lines excluded); an opponent's unit carries none.
+    switchDestinations: [...(unit.switchDestinations ?? [])],
     conditions: (unit.conditions ?? []).map((condition) => ({
       key: condition.key,
       magnitude: condition.magnitude,

@@ -169,7 +169,7 @@ describe("BotSeatController", () => {
     bot.send(EVENT_INIT, seatView({
       you: {
         passButton: { isEnabled: true, text: "Pass Turn" },
-        pendingDecision: { decisionId: "d9", candidates: [{ id: "x" }], minChoices: 1, maxChoices: 1, lockedIds: [] },
+        pendingDecision: { decisionId: "d1", candidates: [{ id: "a" }], minChoices: 1, maxChoices: 1, lockedIds: [] },
       },
     }));
     scheduler.flush();
@@ -177,6 +177,21 @@ describe("BotSeatController", () => {
     expect(submitter.decisions).toHaveLength(1);
     expect(submitter.decisions[0].decision).toEqual({ decisionId: "d1", choices: ["a"] });
     expect(submitter.decisions[0].username).toBe("[BOT] Whatever");
+    expect(submitter.actions).toHaveLength(0);
+  });
+
+  test("answers its own pending decision even when the turn is not its own", () => {
+    const { bot, submitter, scheduler, registry } = controllerFor();
+    registry.sessions.set("ROOM01", startedSession());
+    bot.send(EVENT_INIT, seatView({
+      you: {
+        passButton: { isEnabled: false, text: "" },
+        pendingDecision: { decisionId: "d1", candidates: [{ id: "a" }], minChoices: 1, maxChoices: 1, lockedIds: [] },
+      },
+    }));
+    scheduler.flush();
+
+    expect(submitter.decisions.map((entry) => entry.decision)).toEqual([{ decisionId: "d1", choices: ["a"] }]);
     expect(submitter.actions).toHaveLength(0);
   });
 
@@ -273,7 +288,7 @@ describe("BotSeatController", () => {
       expect(playstyle.retryCalls[0].excluded.has(moveKey(refused))).toBe(true);
     });
 
-    test("never submits a move already refused for the current snapshot", () => {
+    test("never submits a move already refused, and falls back to a pass once", () => {
       const repeated = { type: "generate-fire-charge-action", data: {} };
       const playstyle = scriptedPlaystyle({ first: repeated, retries: [repeated, repeated, repeated] });
       const { bot, submitter, scheduler, registry } = controllerFor({ playstyle });
@@ -283,7 +298,7 @@ describe("BotSeatController", () => {
       scheduler.flush();
       for (let attempt = 0; attempt < 3; attempt++) rejectAndRetry(bot, scheduler);
 
-      expect(submitter.actions).toHaveLength(1);
+      expect(submitter.actions.map((entry) => entry.action)).toEqual([repeated, PASS_ACTION]);
       expect(scheduler.pendingCount()).toBe(0);
     });
 
@@ -345,9 +360,9 @@ describe("BotSeatController", () => {
       rejectAndRetry(bot, scheduler, "refused again"); // the retry offers the first move again
 
       // The first move is the one this snapshot already refused, so it is not
-      // submitted a second time and the snapshot ends quietly.
+      // submitted a second time; the controller passes instead.
       const submitted = submitter.actions.map((entry) => moveKey(entry.action));
-      expect(submitted).toEqual([moveKey(firstMove), moveKey(secondMove)]);
+      expect(submitted).toEqual([moveKey(firstMove), moveKey(secondMove), moveKey(PASS_ACTION)]);
       expect(new Set(submitted).size).toBe(submitted.length);
       expect(scheduler.pendingCount()).toBe(0);
     });
@@ -376,7 +391,7 @@ describe("BotSeatController", () => {
       expect(playstyle.resolveRetry.mock.calls[0][1].has(moveKey({ decisionId: "d7", choices: ["a"] }))).toBe(true);
     });
 
-    test("goes quiet when the playstyle has nothing new to offer", () => {
+    test("goes quiet once the playstyle and the pass fallback are both spent", () => {
       const onLog = jest.fn();
       const same = { type: "generate-fire-charge-action", data: {} };
       const playstyle = scriptedPlaystyle({ first: same, retries: [same] });
@@ -386,9 +401,11 @@ describe("BotSeatController", () => {
       bot.send(EVENT_INIT, seatView());
       scheduler.flush();
       rejectAndRetry(bot, scheduler);
+      rejectAndRetry(bot, scheduler);
 
-      expect(submitter.actions).toHaveLength(1);
+      expect(submitter.actions.map((entry) => entry.action)).toEqual([same, PASS_ACTION]);
       expect(onLog).toHaveBeenCalledWith("debug", "Bot retry exhausted", expect.objectContaining({ seatName: "[BOT] Whatever" }));
+      expect(scheduler.pendingCount()).toBe(0);
     });
 
     test("does nothing when the bot has nothing to do", () => {
@@ -403,30 +420,27 @@ describe("BotSeatController", () => {
       expect(submitter.actions).toHaveLength(0);
     });
 
-    test("a playstyle that throws is treated as a failed move and retried once", () => {
+    test("a playstyle that throws is logged and the seat passes instead of going silent", () => {
+      const onLog = jest.fn();
       const playstyle = {
         decideTurn: jest.fn(() => { throw new Error("boom"); }),
         resolveRetry: jest.fn(() => PASS_ACTION),
         resolveDecision: jest.fn(),
       };
-      const { bot, submitter, scheduler, registry } = controllerFor({ playstyle });
+      const { bot, submitter, scheduler, registry } = controllerFor({ playstyle, onLog });
       registry.sessions.set("ROOM01", startedSession());
       bot.send(EVENT_INIT, seatView());
       scheduler.flush();
 
-      expect(playstyle.decideTurn).toHaveBeenCalledTimes(1);
-      expect(submitter.actions).toHaveLength(0);
-      expect(scheduler.pendingCount()).toBe(1); // the retry
-      scheduler.flush();
-      expect(playstyle.resolveRetry).toHaveBeenCalledTimes(1);
-      expect(submitter.actions).toHaveLength(1);
-      expect(submitter.actions[0].action).toEqual(PASS_ACTION);
+      expect(onLog).toHaveBeenCalledWith("error", "Bot playstyle failed", expect.objectContaining({ error: "boom" }));
+      expect(submitter.actions.map((entry) => entry.action)).toEqual([PASS_ACTION]);
     });
 
-    test("a retry that throws is logged and ends the snapshot", () => {
+    test("a retry that throws falls back to a pass, and a refused pass ends the snapshot", () => {
       const onLog = jest.fn();
+      const skill = { type: "play-skill-action", data: { handId: 0 } };
       const playstyle = {
-        decideTurn: jest.fn(() => PASS_ACTION),
+        decideTurn: jest.fn(() => skill),
         resolveRetry: jest.fn(() => { throw new Error("boom"); }),
         resolveDecision: jest.fn(),
       };
@@ -436,10 +450,79 @@ describe("BotSeatController", () => {
       scheduler.flush();
 
       rejectAndRetry(bot, scheduler);
+      expect(onLog).toHaveBeenCalledWith("error", "Bot playstyle failed", expect.objectContaining({ error: "boom" }));
+      expect(submitter.actions.map((entry) => entry.action)).toEqual([skill, PASS_ACTION]);
 
-      expect(submitter.actions).toHaveLength(1);
-      expect(onLog).toHaveBeenCalledWith("error", "Bot retry failed", expect.objectContaining({ seatName: "[BOT] Whatever" }));
+      rejectAndRetry(bot, scheduler);
+      expect(submitter.actions).toHaveLength(2);
       expect(scheduler.pendingCount()).toBe(0);
+    });
+
+    describe("a refused decision never stalls the seat", () => {
+      const pending = { decisionId: "d5", candidates: [{ id: "a" }, { id: "b" }], minChoices: 1, maxChoices: 1, lockedIds: [] };
+      const decisionView = () => seatView({ you: { passButton: { isEnabled: true, text: "Pass Turn" }, pendingDecision: pending } });
+
+      test("a retry that answers with a turn action is replaced by an unattempted decision answer", () => {
+        const playstyle = {
+          decideTurn: jest.fn(() => PASS_ACTION),
+          resolveRetry: jest.fn(() => ({ type: "play-skill-action", data: { handId: 0 } })),
+          resolveDecision: jest.fn(() => ({ decisionId: "d5", choices: ["a"] })),
+        };
+        const { bot, submitter, scheduler, registry } = controllerFor({ playstyle });
+        registry.sessions.set("ROOM01", startedSession());
+        bot.send(EVENT_INIT, decisionView());
+        scheduler.flush();
+        rejectAndRetry(bot, scheduler);
+
+        expect(submitter.actions).toHaveLength(0);
+        expect(submitter.decisions.map((entry) => entry.decision)).toEqual([
+          { decisionId: "d5", choices: ["a"] },
+          { decisionId: "d5", choices: ["b"] },
+        ]);
+      });
+
+      test("an answer naming a stale decision is replaced as well", () => {
+        const playstyle = {
+          decideTurn: jest.fn(() => PASS_ACTION),
+          resolveRetry: jest.fn(() => PASS_ACTION),
+          resolveDecision: jest.fn(() => ({ decisionId: "old", choices: ["a"] })),
+        };
+        const { bot, submitter, scheduler, registry } = controllerFor({ playstyle });
+        registry.sessions.set("ROOM01", startedSession());
+        bot.send(EVENT_INIT, decisionView());
+        scheduler.flush();
+
+        expect(submitter.decisions.map((entry) => entry.decision)).toEqual([{ decisionId: "d5", choices: ["a"] }]);
+      });
+
+      test("every answer refused ends the snapshot quietly", () => {
+        const playstyle = {
+          decideTurn: jest.fn(() => PASS_ACTION),
+          resolveRetry: jest.fn(() => PASS_ACTION),
+          resolveDecision: jest.fn(() => ({ decisionId: "d5", choices: ["a"] })),
+        };
+        const { bot, submitter, scheduler, registry } = controllerFor({ playstyle });
+        registry.sessions.set("ROOM01", startedSession());
+        bot.send(EVENT_INIT, decisionView());
+        scheduler.flush();
+        for (let attempt = 0; attempt < 4; attempt++) rejectAndRetry(bot, scheduler);
+
+        expect(submitter.decisions).toHaveLength(2);
+        expect(submitter.actions).toHaveLength(0);
+        expect(scheduler.pendingCount()).toBe(0);
+      });
+    });
+
+    test("stop() ends the driver, and a task already scheduled submits nothing", () => {
+      const { bot, submitter, scheduler, registry } = controllerFor();
+      registry.sessions.set("ROOM01", startedSession());
+      bot.send(EVENT_INIT, seatView());
+      bot.stop();
+      scheduler.flush();
+      bot.send(EVENT_UPDATE, seatView());
+      scheduler.flush();
+
+      expect(submitter.actions).toHaveLength(0);
     });
 
     test("a submission that throws is logged, never fatal", () => {

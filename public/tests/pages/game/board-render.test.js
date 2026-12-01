@@ -386,15 +386,12 @@ describe("board placement", () => {
     expect(revealed(LANDMARK_CARD)).toEqual(["backline:landmark:landmark"]);
   });
 
-  test("no conduit slot is ever revealed", () => {
-    // the registry offers none: the Jeonsulsa engine summons a Conduit onto the
-    // enemy backline, and no card puts one in a player's hand
-    expect(Object.values(PLACEMENT).flat().some((candidate) => candidate.kind === "conduit")).toBe(false);
-    // and a payload that offered one would answer none of these cards
+  test("a conduit card reveals the conduit slot, and no other card does", () => {
     const withConduit = {
       ...PLACEMENT,
       backline: [...PLACEMENT.backline, slot("conduit", "conduit", "backline")],
     };
+    expect(revealed({ kind: "conduit", deployLines: ["backline"] }, withConduit)).toEqual(["backline:conduit:conduit"]);
     for (const card of [STANDARD_CARD, LANDMARK_CARD, SHINHEUH_CARD]) {
       expect(revealed(card, withConduit)).not.toContain("backline:conduit:conduit");
     }

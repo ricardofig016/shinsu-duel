@@ -299,6 +299,7 @@ All kinds are units: whenever a rule or effect refers to a unit (including "ally
 1. A special token summoned by the [Jeonsulsa](#jeonsulsa) attribute onto the enemy backline.
 2. No position, no rank, no combat slot.
 3. Unreachable: it can't be put in a deck during deckbuilding.
+4. A Conduit that reaches your hand can be deployed onto your own backline like any unit.
 
 ## Traits and Conditions
 

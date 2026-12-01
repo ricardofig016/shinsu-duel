@@ -3,13 +3,13 @@ import { buildStateView } from "../../../game/net/protocol.js";
 import ZoneService from "../../../game/services/ZoneService.js";
 import { setupGameWithHands } from "../../../game/tests/utils.js";
 import SeededRng from "../../../game/utils/SeededRng.js";
-import DrunkPlaystyle from "../../playstyles/DrunkPlaystyle.js";
+import DrunkPlaystyle, { CATEGORY_WEIGHTS } from "../../playstyles/DrunkPlaystyle.js";
 import { moveKey, projectTurnOptions } from "../../turnOptions.js";
 
 /**
  * Drunk is selection only: the pool comes from `server/bots/turnOptions.js`,
  * so what this suite pins is the pool's shape as the projection composes it,
- * the uniform reach over every move in it, pass as the last resort, and the
+ * the weighted category pick over it, pass as the last resort, and the
  * `excluded` drain the controller's retry feeds it.
  *
  * The scenarios run against real seat views built from the fixture catalog, so
@@ -56,6 +56,16 @@ function viewFor(build) {
 }
 
 const ofType = (moves, type) => moves.filter((move) => move.type === type);
+
+const CATEGORIES = {
+  "use-ability-action": "ability",
+  "generate-fire-charge-action": "ability",
+  "play-skill-action": "skill",
+  "equip-equipment-action": "equip",
+  "deploy-unit-action": "deploy",
+  "switch-position-action": "switch",
+};
+const categoryOf = (move) => CATEGORIES[move.type];
 
 /**
  * A seat holding a multi-ability, multi-position unit on the field and a
@@ -146,25 +156,55 @@ describe("DrunkPlaystyle", () => {
     }
   });
 
-  test("is uniform over the pool rather than over its categories", () => {
+  test("picks a category by weight, then a move uniformly within it", () => {
     const view = viewFor(fullSeat);
     const playable = projectTurnOptions(view).filter((move) => move.type !== "pass-turn-action");
-    const seeds = 4000;
+    const byCategory = new Map();
+    for (const move of playable) {
+      const category = categoryOf(move);
+      byCategory.set(category, [...(byCategory.get(category) ?? []), move]);
+    }
+    const totalWeight = [...byCategory.keys()].reduce((sum, category) => sum + CATEGORY_WEIGHTS[category], 0);
+
+    const seeds = 6000;
     const counts = new Map();
     for (let seed = 0; seed < seeds; seed++) {
       const key = moveKey(playstyle.decideTurn(view, new SeededRng(seed)));
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
 
-    // A uniform pick over N moves lands inside a generous band of seeds/N for
-    // every move; a category-weighted pick would push a move far outside it.
-    const expected = seeds / playable.length;
-    for (const move of playable) {
-      expect(counts.get(moveKey(move))).toBeGreaterThan(expected * 0.6);
-      expect(counts.get(moveKey(move))).toBeLessThan(expected * 1.4);
+    // Each move's share is its category's weight share split evenly across the
+    // category's moves; a generous band absorbs sampling noise.
+    for (const [category, moves] of byCategory) {
+      const expected = (seeds * CATEGORY_WEIGHTS[category]) / totalWeight / moves.length;
+      for (const move of moves) {
+        expect(counts.get(moveKey(move))).toBeGreaterThan(expected * 0.7);
+        expect(counts.get(moveKey(move))).toBeLessThan(expected * 1.3);
+      }
     }
     expect(counts.get(moveKey(PASS))).toBeUndefined();
-    expect([...counts.values()].reduce((total, count) => total + count, 0)).toBe(seeds);
+  });
+
+  test("ranks abilities over skills over equips over deploys over switches", () => {
+    const order = Object.entries(CATEGORY_WEIGHTS).sort((a, b) => b[1] - a[1]).map(([category]) => category);
+    expect(order).toEqual(["ability", "skill", "equip", "deploy", "switch"]);
+  });
+
+  test("a category with many moves does not drown out a category with one", () => {
+    const view = viewFor(fullSeat);
+    const playable = projectTurnOptions(view).filter((move) => move.type !== "pass-turn-action");
+    const deploys = playable.filter((move) => categoryOf(move) === "deploy");
+    const skills = playable.filter((move) => categoryOf(move) === "skill");
+    expect(deploys.length).toBeGreaterThan(skills.length);
+
+    let deployPicks = 0;
+    let skillPicks = 0;
+    for (let seed = 0; seed < 3000; seed++) {
+      const category = categoryOf(playstyle.decideTurn(view, new SeededRng(seed)));
+      if (category === "deploy") deployPicks += 1;
+      if (category === "skill") skillPicks += 1;
+    }
+    expect(skillPicks).toBeGreaterThan(deployPicks);
   });
 
   test("is deterministic for a fixed seed and view", () => {

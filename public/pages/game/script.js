@@ -941,7 +941,7 @@ const setupBoard = async (glossary, socket) => {
       if (!unitView) return;
       const unit = buildUnitViewModel(unitView);
       if (state.currentTurn !== state.you.username) return;
-      const codes = Object.keys(unit.positions).filter((code) => code !== unit.placedPositionCode);
+      const codes = unit.switchDestinations.filter((code) => unit.positions[code]);
       if (codes.length === 0) return;
       // keep the opening click from immediately closing the chooser
       event.stopPropagation();

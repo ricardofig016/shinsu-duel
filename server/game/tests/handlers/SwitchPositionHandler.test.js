@@ -71,6 +71,19 @@ describe("SwitchPositionHandler", () => {
     expect(unit.placedPositionCode).toBe("fisherman");
   });
 
+  test("a full line the unit already stands in stays a legal destination", () => {
+    const game = setupGameWithHands({ Bob: ["Test Evolve Unit"] });
+    const unit = deployUnit(game, "Bob", "Test Evolve Unit", "fisherman");
+    game.playerStates.Bob.field.frontline.push(
+      ...["F1", "F2", "F3", "F4"].map((id) => ({ id, card: { name: id }, currentHp: 1 }))
+    );
+
+    const result = handler.execute({ targetId: unit.id, sourceOwner: "Alice" }, context(game), game);
+
+    expect(result).toMatchObject({ switched: true, pending: true });
+    expect(game.pendingDecision.candidates.map((c) => c.id).sort()).toEqual(["scout", "wave-controller"]);
+  });
+
   test("defers to a position_selection decision when multiple legal destinations exist", () => {
     const game = setupGameWithHands({ Bob: ["Test Evolve Unit"] });
     // Test Evolve Unit has three printed positions (fisherman, scout, wave controller).

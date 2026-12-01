@@ -1,4 +1,4 @@
-import { setupGameWithCardsInHand, advanceToRound } from "../utils.js";
+import { setupGameWithCardsInHand, setupGameWithHands, advanceToRound, deployUnit } from "../utils.js";
 import LifecycleEngine from "../../services/LifecycleEngine.js";
 import CombatSlotService from "../../services/CombatSlotService.js";
 import EVT from "../../EventCatalog.js";
@@ -204,6 +204,62 @@ describe("switch-position-action", () => {
     expect(() => attempt("light-bearer")).toThrow("Unit cannot be placed in position");
     expect(() => attempt("scout")).toThrow("already in that position");
     expect(() => attempt("fisherman")).toThrow("Combat slot for scout is already spent this round");
+  });
+
+  describe("line capacity (RULES.md §Battlefield 7)", () => {
+    const filler = (id) => ({ id, card: { name: id }, currentHp: 1 });
+
+    function multiPositionAtFisherman() {
+      const game = setupGameWithHands({ Alice: ["Test Multi Position"] });
+      game.currentTurn = "Alice";
+      game.playerStates.Alice.shinsu = { normalSpent: 0, normalAvailable: 10, recharged: 0 };
+      const unit = deployUnit(game, "Alice", "Test Multi Position", "fisherman");
+      game.currentTurn = "Alice";
+      return { game, unit };
+    }
+
+    test("rejects a switch into a full line, leaving the board and the turn untouched", () => {
+      const { game, unit } = multiPositionAtFisherman();
+      game.playerStates.Alice.field.backline = ["B1", "B2", "B3", "B4", "B5"].map(filler);
+
+      expect(() =>
+        game.processAction({
+          type: "switch-position-action",
+          data: { source: "player", username: "Alice", unitId: unit.id, positionCode: "spear-bearer" },
+        })
+      ).toThrow("The backline is full");
+      expect(unit.placedPositionCode).toBe("fisherman");
+      expect(CombatSlotService.isAvailable(game.playerStates.Alice, "fisherman")).toBe(true);
+      expect(game.currentTurn).toBe("Alice");
+    });
+
+    test("allows a switch into a line holding four units", () => {
+      const { game, unit } = multiPositionAtFisherman();
+      game.playerStates.Alice.field.backline = ["B1", "B2", "B3", "B4"].map(filler);
+
+      game.processAction({
+        type: "switch-position-action",
+        data: { source: "player", username: "Alice", unitId: unit.id, positionCode: "spear-bearer" },
+      });
+      expect(game.playerStates.Alice.field.backline).toHaveLength(5);
+    });
+
+    test("allows a switch within a full line, since the unit is already counted there", () => {
+      const game = setupGameWithCardsInHand(["Test Scout", "Test Scout", "Test Scout", "Test Scout"]);
+      advanceToRound(game, 2);
+      game.currentTurn = "Alice";
+      game.playerStates.Alice.shinsu = { normalSpent: 0, normalAvailable: 5, recharged: 0 };
+      const unit = deployScoutThenWave(game);
+      game.currentTurn = "Alice";
+      game.playerStates.Alice.field.frontline.push(...["F1", "F2", "F3", "F4"].map(filler));
+
+      game.processAction({
+        type: "switch-position-action",
+        data: { source: "player", username: "Alice", unitId: unit.id, positionCode: "fisherman" },
+      });
+      expect(unit.placedPositionCode).toBe("fisherman");
+      expect(game.playerStates.Alice.field.frontline).toHaveLength(5);
+    });
   });
 
   test("LifecycleEngine.switchPosition throws when the unit is not on its line", () => {

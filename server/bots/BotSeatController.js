@@ -1,5 +1,8 @@
 import { EVENTS } from "../game/net/protocol.js";
 import { moveKey } from "./turnOptions.js";
+import { firstOpenAnswer } from "./playstyles/decisions.js";
+
+const PASS = Object.freeze({ type: "pass-turn-action", data: Object.freeze({}) });
 
 /**
  * How long a bot seat waits before submitting a move. The humanized-delay
@@ -33,16 +36,16 @@ const defaultScheduler = (delayMs, task) => setTimeout(task, delayMs);
  * move that excludes everything already attempted. The bound is structural
  * rather than a counter: a playstyle may only offer a move the projection has
  * not offered before for that snapshot, and the projection's pool is finite,
- * so the retry drains to a pass on its own. When a playstyle has nothing new
- * to offer — or offers a move already refused — the controller goes quiet
- * until the next snapshot.
+ * so the retry drains to a pass on its own.
  *
- * The controller owns no fallback of its own: on a rejection it asks the
- * playstyle, through `resolveRetry(view, excluded, rng)`, which may answer
- * with a turn action or with a pending-decision resolution. It never picks a
- * move itself.
+ * The playstyle chooses every move. The controller keeps one safe fallback so
+ * a broken or exhausted playstyle can never stall the game: when the playstyle
+ * throws, offers nothing new, or offers the wrong kind of move for the view,
+ * the controller submits the first decision answer not yet attempted, or a
+ * pass. Only when those are spent too does it go quiet until the next
+ * snapshot.
  *
- * The driver goes quiet for good on game over.
+ * The driver goes quiet for good on game over or on `stop()`.
  */
 export default class BotSeatController {
   #roomCode;
@@ -146,18 +149,23 @@ export default class BotSeatController {
       this.#onGameError(payload);
       return;
     }
-    if (event === EVENTS.GAME_OVER) {
-      this.#stopped = true;
-      this.#latestView = null;
-    }
+    if (event === EVENTS.GAME_OVER) this.stop();
+  }
+
+  /**
+   * Stop the driver for good: a task already scheduled finds it stopped and
+   * submits nothing. The gateway stops a seat it replaces.
+   */
+  stop() {
+    this.#stopped = true;
+    this.#latestView = null;
   }
 
   /** A new snapshot re-arms the seat: the moves attempted for the old one are spent. */
   #onStateView(payload) {
     if (!payload || typeof payload !== "object") return;
     if (payload.gameOver) {
-      this.#stopped = true;
-      this.#latestView = null;
+      this.stop();
       return;
     }
     this.#latestView = payload;
@@ -189,76 +197,73 @@ export default class BotSeatController {
 
   /** The seat's first move for the snapshot it was handed. */
   #act() {
-    const view = this.#latestView;
-    if (!view || this.#stopped) return;
-    const session = this.#playableSession();
-    if (!session) return;
-
-    const decision = view.you?.pendingDecision;
-    let move;
-    try {
-      if (decision) {
-        this.#log("debug", "Bot resolves decision", { seatName: this.#seatName });
-        move = this.#playstyle.resolveDecision(decision, this.#rng);
-      } else if (view.you?.passButton?.isEnabled) {
-        move = this.#playstyle.decideTurn(view, this.#rng, this.#attempted);
-      } else {
-        return;
-      }
-    } catch (error) {
-      // A playstyle bug is a failed move like an engine rejection: try the
-      // playstyle's retry path once, never crashing the broadcast stack frame
-      // the scheduled move runs in.
-      this.#log("error", "Bot playstyle failed", { seatName: this.#seatName, error: error?.message ?? String(error) });
-      this.#schedule(() => this.#retry());
-      return;
-    }
-
-    this.#submit(session, move, decision ? "decision" : "action");
+    this.#move((view, decision) =>
+      decision
+        ? this.#playstyle.resolveDecision(decision, this.#rng)
+        : this.#playstyle.decideTurn(view, this.#rng, this.#attempted)
+    );
   }
 
   /**
    * The retry after a refusal: the playstyle answers with the next move,
-   * excluding everything attempted. A move already attempted, a move the view
-   * cannot submit right now, or a playstyle with nothing left all end the
-   * retry quietly — the drain that replaces a retry counter.
+   * excluding everything attempted.
    */
   #retry() {
+    this.#move((view) => this.#playstyle.resolveRetry(view, this.#attempted, this.#rng));
+  }
+
+  /**
+   * Choose and submit one move for the newest view. A pending decision owned
+   * by the seat is answered before any turn action, and only a decision answer
+   * is accepted while it is open; otherwise only a turn action, and only while
+   * the turn is the seat's.
+   *
+   * The playstyle chooses first. When it throws, offers nothing, offers a move
+   * already attempted, or offers the wrong kind of move, the controller falls
+   * back to its own safe move: the first decision answer not yet attempted, or
+   * a pass. A seat that has attempted every safe move as well goes quiet until
+   * the next snapshot. The attempted set only grows within a snapshot and the
+   * safe moves are finite, so the loop needs no retry counter.
+   */
+  #move(choose) {
     const view = this.#latestView;
     if (!view || this.#stopped) return;
     const session = this.#playableSession();
     if (!session) return;
 
     const decision = view.you?.pendingDecision ?? null;
-    let move;
+    if (!decision && !view.you?.passButton?.isEnabled) return;
+
+    let move = null;
     try {
-      move = this.#playstyle.resolveRetry(view, this.#attempted, this.#rng);
+      move = choose(view, decision);
     } catch (error) {
-      this.#log("error", "Bot retry failed", { seatName: this.#seatName, error: error?.message ?? String(error) });
-      return;
+      this.#log("error", "Bot playstyle failed", { seatName: this.#seatName, error: error?.message ?? String(error) });
     }
 
-    if (!move || typeof move !== "object") {
+    if (!this.#isSubmittable(move, decision)) move = this.#fallback(decision);
+    if (!move) {
       this.#log("debug", "Bot retry exhausted", { seatName: this.#seatName });
       return;
     }
 
-    const isDecision = typeof move.decisionId === "string";
-    if (isDecision) {
-      if (!decision) return;
-    } else if (decision || !view.you?.passButton?.isEnabled) {
-      return;
-    }
-
-    const key = moveKey(move);
-    if (this.#attempted.has(key)) {
-      this.#log("debug", "Bot retry exhausted", { seatName: this.#seatName });
-      return;
-    }
-
-    this.#submit(session, move, isDecision ? "decision" : "action");
+    this.#submit(session, move, decision ? "decision" : "action");
   }
 
+  /** Whether a playstyle's move fits the view's state and is new this snapshot. */
+  #isSubmittable(move, decision) {
+    if (!move || typeof move !== "object") return false;
+    const isDecision = typeof move.decisionId === "string";
+    if (isDecision !== Boolean(decision)) return false;
+    if (isDecision && move.decisionId !== decision.decisionId) return false;
+    return !this.#attempted.has(moveKey(move));
+  }
+
+  /** The controller's own safe move: an unattempted decision answer, or a pass. */
+  #fallback(decision) {
+    if (decision) return firstOpenAnswer(decision, this.#attempted);
+    return this.#attempted.has(moveKey(PASS)) ? null : { ...PASS, data: {} };
+  }
   /**
    * Submit one move through the gateway's validated path. A throw here is an
    * infrastructure failure rather than an engine refusal, so it is logged and

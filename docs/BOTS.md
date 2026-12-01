@@ -18,7 +18,7 @@ The bot roster (`server/bots/botCatalog.js`) gives each playstyle its identity �
 The first playstyles and deck methods:
 
 - **Whatever** — passes every turn, resolves a forced decision with the first valid candidates.
-- **Drunk** — a uniform random pick each turn over every move its seat view projects, and a random valid subset for decisions.
+- **Drunk** — each turn a weighted random move category, then a random move within it; a random valid subset for decisions.
 - **Mirror mine** — the bot plays the human seat's re-read deck at start, so a deck edited between pick and start is mirrored as edited.
 - **Randomly generated** — a fresh legal deck drawn from the deck-legal slug pool, seeded and shuffled deterministically.
 - **Random from my decks** — one of the human's own legal decks, chosen uniformly, falling back to a generated deck when none is legal.
@@ -33,11 +33,11 @@ A playstyle is a pure function of the seat's own redacted view and a seeded rng:
 
 The controller refuses a playstyle that does not expose all three; Whatever satisfies `resolveRetry` with the same pass it plays every turn. The view is exactly what `buildStateView` builds for the seat: `currentTurn`, the seat's own sanitized hand, shinsu, field, and its own pending decision. `server/bots/playstyles/decisions.js` projects a decision into the free-choice pool (candidates minus `lockedIds`) that both playstyles resolve within.
 
-`server/bots/turnOptions.js` is the one projection of the engine's action preconditions: `projectTurnOptions(view)` mirrors what the action handlers' `validate()` methods admit — pass, a fire charge, one `use-ability-action` per printed and granted ability, an affordable skill in hand, an equipment against each owned unit, a position switch toward each other printed position, and a deploy per printed position (or one through its kind's placement slot for a non-standard card). It is a pure function of the view and never touches `GameState`; the contract suite `server/bots/tests/turnOptions.test.js` feeds every projected move back to the engine, which is what keeps the mirror honest. `moveKey(move)` is the single definition of move identity, so the controller's exclusion set and the tests agree on what "the same move" means.
+`server/bots/turnOptions.js` is the one projection of the engine's action preconditions: `projectTurnOptions(view)` mirrors what the action handlers' `validate()` methods admit — pass, a fire charge, one `use-ability-action` per printed and granted ability, an affordable skill in hand, an equipment against each owned unit, a position switch toward each projected switch destination, and a deploy per printed position (or one through its kind's placement slot for a non-standard card). It is a pure function of the view and never touches `GameState`; the contract suite `server/bots/tests/turnOptions.test.js` feeds every projected move back to the engine, which is what keeps the mirror honest. `moveKey(move)` is the single definition of move identity, so the controller's exclusion set and the tests agree on what "the same move" means.
 
-Two rules shape the pool. A precondition the view cannot read is attempted rather than excluded, so a legal move is never hidden — a requirement entry carrying no `check` at all is read the same way. Capacity is not a filter: a full line substitutes rather than refusing (RULES.md §Battlefield 6), so an overflowing deploy stays in the pool and the engine answers it with the `line_overflow` decision the controller resolves.
+Two rules shape the pool. A precondition the view cannot read is attempted rather than excluded, so a legal move is never hidden — a requirement entry carrying no `check` at all is read the same way. Switches come from each own unit's projected `switchDestinations` (see [NET_PROTOCOL_ARCHITECTURE](NET_PROTOCOL_ARCHITECTURE.md#board-placement)), so the pool never offers an illegal switch. A deploy into a full line substitutes rather than refusing (§Battlefield 6), so it stays in the pool and the engine answers it with the `line_overflow` decision the controller resolves.
 
-Drunk keeps no candidate logic of its own. `decideTurn` projects that pool, drops the moves `excluded` names, drops `pass-turn-action` while any other move remains, and picks uniformly among what is left. Pass does nothing, so it is the last resort rather than one choice among many: never picked while a real move remains, and the answer when nothing is left.
+Drunk keeps no candidate logic of its own. `decideTurn` projects that pool and drops the moves `excluded` names. It then picks a category by weight among the categories that still have a move, and a move uniformly within it. The weights are `CATEGORY_WEIGHTS` in `DrunkPlaystyle.js`: ability 5 (a fire charge counts as one), skill 4, equip 3, deploy 2, switch 1. Picking the category first keeps a hand full of deploy and switch variants from drowning out abilities and skills. Pass is never weighed: it is the answer only when no other move is left.
 
 ### Unverifiable preconditions
 
@@ -62,6 +62,8 @@ The deck-legal slug pool that generated decks draw from is `buildLegalSlugPool` 
 
 ## The bot seat
 
+The gateway keeps one bot seat per bot room and reuses it across reconnects. A dev-room restart stops that seat and assembles a fresh one from the same arguments, so the replacement game starts with a live controller and the room seed's bot rng from its start. A bot deck the validation calls illegal (possible only in a dev room) turns off `enforceDeckRules` the same way an illegal human pick does.
+
 `server/bots/botSeat.js` assembles one room's bot seat: the spec is validated there (`parseBotSpec`), making `createBotSeat` the single refusal point for a broken room record — the gateway catches its throw and refuses the connection. From the validated spec it builds the roster identity, the playstyle instance, the deck method instance, and the controller bound to the session registry and the gateway's validated paths. The bot seat's rng derives deterministically from the room's game seed (`deriveBotSeed`), so a seeded room replays identically end to end — bot decisions included — without touching the engine's own rng stream.
 
 `server/bots/BotSeatController.js` is the seat's connection and driver:
@@ -70,8 +72,11 @@ The deck-legal slug pool that generated decks draw from is `buildLegalSlugPool` 
 - it reacts only to the snapshots its seat is delivered: a pending decision owned by the seat is resolved first, otherwise an enabled turn is played,
 - every move is submitted through `submitAction` / `submitDecision`, stamped and validated like any player input; rejections arrive back through its own `send`,
 - one move is in flight at a time and a scheduled move reads the newest view seen, so a rejection is answered from the freshest snapshot,
-- a rejection — or a playstyle that throws while choosing — does not spend the turn: the controller keeps the moves attempted for the current snapshot — cleared on every snapshot — adds the refused move's key, and asks the playstyle through `resolveRetry(view, excluded, rng)` for another move excluding everything attempted. Each retry must name a move the projection has not offered yet for that snapshot, so the finite pool drains to a pass on its own; the bound is structural rather than a retry counter, and a playstyle with nothing new to offer ends the snapshot quietly,
-- the driver goes quiet for good on game over.
+- a rejection does not spend the turn: the controller keeps the moves attempted for the current snapshot — cleared on every snapshot — adds the refused move's key, and asks the playstyle through `resolveRetry(view, excluded, rng)` for another move excluding everything attempted,
+- while a decision is pending only an answer to that decision is submitted, otherwise only a turn action,
+- when the playstyle throws, offers a move already attempted, or offers the wrong kind of move, the controller submits its own safe fallback: the first answer to the pending decision not yet attempted (`firstOpenAnswer` in `server/bots/playstyles/decisions.js`), or a pass. A broken or exhausted playstyle therefore never stalls the game,
+- the attempted set only grows within a snapshot and the fallbacks are finite, so the loop needs no retry counter; once the fallbacks are spent too, the seat goes quiet until the next snapshot,
+- the driver goes quiet for good on game over or on `stop()`.
 
 The reaction delay is `BOT_ACTION_DELAY_MS` in `BotSeatController.js`. It is designed as the humanized-delay point — production bots act after a short randomized pause so their moves read on the board, and the pause doubles as the re-entrancy guard that keeps a bot from reacting inside a broadcast stack frame. Its current value is **0 ms**, a deliberate setting while the project is in its playtesting stage, injected through the controller's `scheduler`/`delayMs` options.
 
@@ -81,4 +86,4 @@ A bot sees only what a human seat sees. It reacts solely to the per-seat snapsho
 
 ## Testing
 
-Unit suites live in `server/bots/tests/` (registries, playstyles, the turn-option projection, deck methods, controller) and resolve decks against the fixture catalog. The real-transport suite `server/game/tests/net/botRoom.test.js` drives full bot rooms through the harness: seating, deck resolution per method, both playstyles progressing a game, a dev-room restart where the bot keeps playing in the replacement session, and the information-parity guarantee above.
+Unit suites live in `server/bots/tests/` (registries, playstyles, the turn-option projection, deck methods, controller) and resolve decks against the fixture catalog. The real-transport suite `server/game/tests/net/botRoom.test.js` drives full bot rooms through the harness: seating, deck resolution per method, deck-rule enforcement, both playstyles progressing a game (Drunk putting units on its field), a dev-room restart that replaces a stopped bot with a fresh seat, and the information-parity guarantee above.

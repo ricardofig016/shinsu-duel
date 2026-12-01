@@ -25,6 +25,7 @@
 
 import GameState from "./GameState.js";
 import shuffle from "./utils/shuffle.js";
+import { switchDestinations } from "./placement.js";
 
 // Who owns a unit relative to the source unit's owner
 function isAlly(unit, sourceOwner) {
@@ -240,17 +241,10 @@ function filterByHasPassive(targets, hasPassive) {
 // position other than the current one whose destination line is not full.
 function filterByCanSwitch(targets, gameState, canSwitch) {
   if (!canSwitch) return targets;
-  return targets.filter((unit) => {
-    const positions = Object.keys(unit.card?.positions || {});
-    for (const pos of positions) {
-      if (pos === unit.placedPositionCode) continue;
-      const line = gameState.constructor.positions[pos]?.line;
-      if (line && gameState.playerStates[unit.owner]?.field?.[line]?.length < 5) {
-        return true;
-      }
-    }
-    return false;
-  });
+  return targets.filter(
+    (unit) =>
+      switchDestinations(unit, gameState.constructor.positions, gameState.playerStates[unit.owner]?.field).length > 0
+  );
 }
 
 function filterByRank(targets, rank) {
