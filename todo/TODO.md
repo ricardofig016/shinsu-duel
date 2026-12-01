@@ -9,9 +9,11 @@
 - [ ] units: rethink `conduit` kind - maybe generalize as `construct`
 - [ ] rules: reaudit ambiguities in RULES.md (`plans\prompts\find_ambiguities_in_rules.md`)
 - [ ] game: add support for position: `any`
-- [ ] frontend: make the board background match the game's contract
+- [ ] ui: make the board background match the game's contract
 - [ ] rules: remove "Slay" keyword - redundant
 - [ ] game: completely remove "keywords" (see `docs\COMPILED_CARD_DSL.md`)
+- [ ] ui: position switching isn't possible
+- [ ] ui: events need a visual indicator
 
 ## Completed
 
