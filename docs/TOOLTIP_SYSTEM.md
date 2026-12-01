@@ -112,6 +112,26 @@ the frame, so the frame would stay painted over the page until something else
 mounted a tooltip. Pruning on the body's changes drops it in the same task its
 target left, before the next paint, so no host has to release its tooltips.
 
+Holding Shift pins tooltips in place, so the pointer can move onto one and
+hover the links inside it. `public/utils/tooltip-pin.js` owns the pin state:
+
+- pressing Shift pins every tooltip that is showing; a pinned tooltip stops
+  following the pointer and stays open when the pointer leaves its target;
+- a tooltip opened from inside a pinned tooltip is pinned too, so nested link
+  hovers stay readable; every other tooltip keeps its normal behavior;
+- releasing Shift, or the window losing focus, unpins everything and hides each
+  tooltip unless the pointer is over its target, the tooltip itself, or a
+  tooltip opened from inside it; leaving the innermost tooltip then closes the
+  chain;
+- every framed tooltip carries a muted footer naming the shortcut.
+
+A frame shows only through `showTooltipFrame`, which stacks it above every
+tooltip shown before it: tooltips share one layer on the body, and a card-link
+preview's own tooltips mount before the preview, so mount order would paint
+them underneath it. A frame hides only through `hideTooltipFrame`, which fires
+`tooltip-hidden` on it. Inline-link tooltips are built per hover and drop themselves on that event
+rather than on the link's `mouseleave`, so a pinned one outlives the hover.
+
 The tooltip's stylesheet only ever targets the tooltip's own classes. Its
 frame can host a whole component as an entry node, so an element selector such
 as `.tooltip-frame h1` reaches into that component's markup; that is how a

@@ -324,6 +324,20 @@ describe("render order", () => {
     expect(stylesheets).toBeLessThan(render);
   });
 
+  test("a link tooltip lives until it hides, so Shift can pin it", () => {
+    // Removing a link's tooltip on the link's own mouseleave tore down a pinned
+    // tooltip the moment the pointer left for it: inline links never pinned.
+    const dom = fs.readFileSync(path.join(root, "public/utils/card-text-dom.js"), "utf-8");
+    const leave = dom.slice(dom.indexOf('span.addEventListener("mouseleave"'));
+    expect(dom).toMatch(/addEventListener\(\s*TOOLTIP_HIDDEN_EVENT/);
+    expect(leave).toMatch(/if \(!pending \|\| pending\.loaded\) return;/);
+
+    const tooltip = fs.readFileSync(path.join(root, "public/components/tooltip/script.js"), "utf-8");
+    expect(tooltip).not.toMatch(/classList\.remove\("active"\)/);
+    expect(tooltip).toMatch(/addEventListener\("mouseout", \(\) => tooltipPins\.left\(pin\)\)/);
+    expect(tooltip).toMatch(/addEventListener\("mouseleave", \(\) => tooltipPins\.left\(pin\)\)/);
+  });
+
   test("a card preview is built in a rendered host", () => {
     // A card fits its own text while it renders, so the preview must be laid
     // out before the card loads: detached, every fit inside it measures zero

@@ -26,6 +26,7 @@
  */
 
 import { loadComponent, mountTooltip } from "/utils/component-util.js";
+import { TOOLTIP_HIDDEN_EVENT } from "/utils/tooltip-pin.js";
 import { getGlossary } from "/utils/glossary.js";
 import { getCardCatalog } from "/utils/card-catalog.js";
 import { buildCardViewModel } from "/game/viewModels.js";
@@ -155,8 +156,8 @@ async function buildLinkHover(segment) {
 }
 
 /**
- * Wire one link span's lazy hover tooltip: built on first hover, removed on
- * leave, so re-rendered text can never leak tooltip nodes. The tooltip mounts
+ * Wire one link span's lazy hover tooltip: built on first hover, removed once
+ * it hides, so re-rendered text can never leak tooltip nodes. The tooltip mounts
  * through the shared tooltip layer, exactly like every other hover surface.
  *
  * The component reveals itself on `mouseover` and follows `mousemove`, but a
@@ -197,11 +198,24 @@ const wireLinkHover = (span, segment) => {
       element.remove();
       return;
     }
+    // The tooltip owns when it hides: a Shift-pinned one outlives the hover, so
+    // it is dropped when its frame hides rather than when the pointer leaves.
+    element.querySelector(".tooltip-frame")?.addEventListener(
+      TOOLTIP_HIDDEN_EVENT,
+      () => {
+        element.remove();
+        if (pending === state) pending = null;
+      },
+      { once: true }
+    );
+    state.loaded = true;
     span.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     span.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: pointer.x, clientY: pointer.y }));
   });
   span.addEventListener("mouseleave", () => {
-    if (!pending) return;
+    // A loaded tooltip hides itself (and is dropped then); only a hover that
+    // is still building is abandoned here.
+    if (!pending || pending.loaded) return;
     pending.tooltip?.remove();
     pending.cancelled = true;
     pending = null;

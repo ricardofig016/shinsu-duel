@@ -24,6 +24,11 @@
   display: block;
 }
 
+/* Held in place by Shift (see `public/utils/tooltip-pin.js`). */
+.tooltip-frame.pinned {
+  box-shadow: 0 0 0 2px rgba(255, 215, 94, 0.85);
+}
+
 .tooltip-content {
   height: 100%;
   width: 100%;
@@ -82,6 +87,14 @@
   color: rgba(255, 255, 255, 0.75);
 }
 
+/* The Shift hint: small and muted, so it never competes with the copy. */
+.tooltip-footer {
+  margin: 0.4rem 0 0;
+  font-size: 0.7rem;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.45);
+}
+
 /* A bare tooltip is content only: the node it carries is the whole tooltip, so
    the frame adds no padding, no background, and no title. */
 .tooltip-frame-bare,
@@ -92,6 +105,7 @@
 }
 
 .tooltip-frame-bare .tooltip-icon-title-container,
-.tooltip-frame-bare .tooltip-divider {
+.tooltip-frame-bare .tooltip-divider,
+.tooltip-frame-bare .tooltip-footer {
   display: none;
 }

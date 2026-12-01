@@ -1,5 +1,6 @@
 import { normalizeTooltipEntries } from "/utils/tooltip-entries.js";
 import { renderSegments } from "/utils/card-text-dom.js";
+import { listenForPinKey, showTooltipFrame, tooltipPins } from "/utils/tooltip-pin.js";
 
 /**
  * Render one tooltip. `container` is the tooltip component's own root, which
@@ -53,7 +54,12 @@ const load = async (container, {
     })
   );
 
+  listenForPinKey();
+  const pin = tooltipPins.track({ frame: tooltipFrame, target: hoverContainer });
+
   hoverContainer.addEventListener("mousemove", (event) => {
+    // A pinned tooltip stays where it was so the pointer can reach it.
+    if (pin.pinned) return;
     const offset = 8;
     // The frame is absolutely positioned, so its coordinates belong to
     // whichever containing block it lands in. Measuring the frame parked at
@@ -71,8 +77,14 @@ const load = async (container, {
     tooltipFrame.style.left = `${x - origin.left}px`;
     tooltipFrame.style.top = `${y - origin.top}px`;
   });
-  hoverContainer.addEventListener("mouseover", () => tooltipFrame.classList.add("active"));
-  hoverContainer.addEventListener("mouseout", () => tooltipFrame.classList.remove("active"));
+  hoverContainer.addEventListener("mouseover", () => {
+    showTooltipFrame(tooltipFrame);
+    tooltipPins.opened(pin);
+  });
+  // Shift released while the pointer rests on the tooltip, or on a tooltip
+  // opened from it, keeps it open until the pointer leaves them.
+  hoverContainer.addEventListener("mouseout", () => tooltipPins.left(pin));
+  tooltipFrame.addEventListener("mouseleave", () => tooltipPins.left(pin));
 };
 
 export default load;
