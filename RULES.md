@@ -484,7 +484,7 @@ Jeonsulsa are lightning users who have the ability to give electrical properties
 
 ```md
 when i'm deployed, heal 2 HP from or summon Conduit on the enemy backline
-Conduit: No position. 8 max HP. Deployed with 2 HP. round start: give me Ghost. round start or activation: if there is no Jeonsulsa on the enemy team, Slay me. round start or activation: for every 2 HP that i have, play 1 random Jeonsul Baang on a random ally
+Conduit: No position. 8 max HP. Enters play with 2 HP. round start: give me Ghost. round start or activation: if there is no Jeonsulsa on the enemy team, Slay me. round start or activation: for every 2 HP that i have, play 1 random Jeonsul Baang on a random ally
 Lightning Baang: give Burned 1 to a unit
 Thunder Baang: give Exhausted 1 to a unit
 Static Baang: give Weak 1 to a unit

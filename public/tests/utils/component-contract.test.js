@@ -587,6 +587,24 @@ describe("overlay ability clicks", () => {
   });
 });
 
+describe("hp stat", () => {
+  const read = (...parts) => fs.readFileSync(path.join(root, ...parts), "utf-8");
+
+  test.each([
+    ["public/components/card-vertical/script.js", "buildHpViewModel(unit ?? model)"],
+    ["public/components/unit-card-horizontal/script.js", "buildHpViewModel(unit)"],
+  ])("%s draws the shared HP view model", (file, call) => {
+    const source = read(file);
+    expect(source).toContain('import { buildHpViewModel } from "/game/viewModels.js";');
+    expect(source).toContain(call);
+    expect(source).toContain('classList.toggle("lowered", hp.lowered)');
+  });
+
+  test("the full face colours a lowered HP like the compact face", () => {
+    expect(read("public/components/card-vertical/styles.css")).toMatch(/\.card-vertical-hp\.lowered\s*\{\s*color: #ffd75e;/);
+  });
+});
+
 /**
  * The special-kind position path on the two card faces. Both faces are DOM code
  * without a harness, and each draws the position of a unit that prints none from

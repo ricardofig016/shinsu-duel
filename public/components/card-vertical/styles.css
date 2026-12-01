@@ -499,6 +499,10 @@
   background-image: url("/assets/images/card/hp-frame.png");
 }
 
+.card-vertical-frame .card-vertical-hp.lowered {
+  color: #ffd75e;
+}
+
 .card-vertical-positions {
   flex: 1;
   height: 70%;

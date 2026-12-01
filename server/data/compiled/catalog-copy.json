@@ -654,6 +654,15 @@
           }
         ]
       },
+      "hpEntry": {
+        "texts": [
+          {
+            "segments": [
+              "This unit enters play with fewer hit points than its maximum."
+            ]
+          }
+        ]
+      },
       "lighthouses": {
         "texts": [
           {

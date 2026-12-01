@@ -204,6 +204,10 @@
       "name": "HP",
       "texts": ["The maximum hit points of this unit."]
     },
+    "hpEntry": {
+      "name": "HP",
+      "texts": ["This unit enters play with fewer hit points than its maximum."]
+    },
     "lighthouses": {
       "name": "Lighthouses",
       "texts": ["Lighthouses are devices used as tactical command centers to gather intelligence and manipulate Shinsu on the battlefield. If you run out of lighthouses, you lose the game."]

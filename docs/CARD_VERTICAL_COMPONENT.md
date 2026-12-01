@@ -123,7 +123,7 @@ mutates the view models.
   one it was placed in and the one a landmark choice moved it to; a landmark or
   a shinheuh prints none, so the registry fills the row as above, each chip
   keeping the shared position tooltip (the copy map is
-  [TOOLTIP_SYSTEM.md](./TOOLTIP_SYSTEM.md#tooltip-copy-map)).
+  [TOOLTIP_SYSTEM.md](./TOOLTIP_SYSTEM.md#tooltip-copy-map)). Off the field, the hp circle shows `entryHp` when the card has one, otherwise `maxHp`; a value below the maximum uses the same yellow as a damaged deployed unit.
 
 The card frame is an isolated stacking context (`isolation: isolate`), so
 positioned descendants (trapezoids, overlays) can never paint above

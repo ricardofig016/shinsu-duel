@@ -5,6 +5,7 @@ import {
   buildCombatSlotViewModel,
   buildUnitViewModel,
   buildHandCardViewModel,
+  buildHpViewModel,
   buildShinsuViewModel,
   buildRoundViewModel,
   buildFireChargeViewModel,
@@ -307,6 +308,37 @@ describe("buildUnitViewModel", () => {
   test("rejects payloads without a card", () => {
     expect(() => buildUnitViewModel(null)).toThrow(TypeError);
     expect(() => buildUnitViewModel({ id: "unit-3" })).toThrow(TypeError);
+  });
+});
+
+describe("buildHpViewModel", () => {
+  test("shows a card's entry HP as lowered, before and after it enters play", () => {
+    const card = buildCardViewModel({ cardId: 1, name: "Conduit", type: "unit", maxHp: 8, entryHp: 2 });
+    expect(card.entryHp).toBe(2);
+    expect(buildHpViewModel(card)).toEqual({ value: 2, maxHp: 8, lowered: true, copyKey: "hpEntry", title: "2/8 HP" });
+
+    const unit = buildUnitViewModel({ id: "conduit-1", currentHp: 2, card: { name: "Conduit", maxHp: 8, entryHp: 2 } });
+    expect(buildHpViewModel(unit)).toEqual({ value: 2, maxHp: 8, lowered: true, copyKey: "hpCurrent", title: "2/8 HP" });
+  });
+
+  test("a deployed unit reads current HP rather than its entry HP", () => {
+    const healed = buildUnitViewModel({ id: "conduit-1", currentHp: 8, card: { maxHp: 8, entryHp: 2 } });
+    expect(buildHpViewModel(healed)).toEqual({ value: 8, maxHp: 8, lowered: false, copyKey: "hpCurrent", title: "8/8 HP" });
+  });
+
+  test("a card that enters at full HP keeps the max-HP stat", () => {
+    expect(buildHpViewModel(buildCardViewModel({ name: "Full", maxHp: 5 }))).toEqual({
+      value: 5,
+      maxHp: 5,
+      lowered: false,
+      copyKey: "hpMax",
+      title: null,
+    });
+  });
+
+  test("a card without HP draws no number and rejects missing models", () => {
+    expect(buildHpViewModel(buildCardViewModel({ name: "Skill", type: "skill" }))).toMatchObject({ value: null, lowered: false });
+    expect(() => buildHpViewModel(null)).toThrow(TypeError);
   });
 });
 

@@ -33,6 +33,7 @@ const flattenCard = (card) => ({
   cost: card.cost ?? 0,
   effectiveCost: card.effectiveCost ?? card.cost ?? 0,
   maxHp: card.maxHp ?? null,
+  entryHp: card.entryHp ?? null,
   // Native abilities are addressed by their hand index on the wire
   // (abilityCode "0", "1", ...). Display text carries the compiled display
   // segments; the linked-text renderer (public/utils/card-text-dom.js) turns
@@ -145,6 +146,28 @@ export function buildUnitViewModel(unit) {
       numeric: trait.numeric === true,
       value: trait.value ?? null,
     })),
+  };
+}
+
+/**
+ * The HP stat both card faces draw. A deployed unit shows its current HP; a
+ * card off the field shows the HP it enters play with. Either one below the
+ * card's maximum is lowered, so the Conduit (8 max HP, enters with 2) shows a
+ * lowered 2 before and after it is summoned.
+ */
+export function buildHpViewModel(model) {
+  if (!model || typeof model !== "object") throw new TypeError("buildHpViewModel needs a card or unit view model.");
+  const maxHp = typeof model.maxHp === "number" ? model.maxHp : null;
+  const entryHp = typeof model.entryHp === "number" ? model.entryHp : null;
+  const deployed = typeof model.currentHp === "number";
+  const value = deployed ? model.currentHp : entryHp ?? maxHp;
+  const lowered = value !== null && maxHp !== null && value < maxHp;
+  return {
+    value,
+    maxHp,
+    lowered,
+    copyKey: deployed ? "hpCurrent" : lowered ? "hpEntry" : "hpMax",
+    title: !deployed && !lowered ? null : maxHp === null ? `${value} HP` : `${value}/${maxHp} HP`,
   };
 }
 

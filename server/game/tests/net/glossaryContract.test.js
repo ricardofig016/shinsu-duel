@@ -72,6 +72,7 @@ describe("GET /glossary: the client tooltip copy contract", () => {
       "rechargedShinsu",
       "hpCurrent",
       "hpMax",
+      "hpEntry",
       "lighthouses",
       "fireCharges",
       "deck",

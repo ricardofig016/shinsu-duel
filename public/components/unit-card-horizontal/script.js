@@ -4,6 +4,7 @@ import { openCardDetail } from "/components/card-detail-overlay/script.js";
 import { buildUnitHeaderIcons } from "/utils/unit-header-icons.js";
 import { buildTraitStripEntries } from "/utils/unit-trait-strip.js";
 import { getPlacementSlots } from "/utils/positions.js";
+import { buildHpViewModel } from "/game/viewModels.js";
 import { buildPositionTooltipEntries, buildUnitAbilityTooltipEntries } from "/utils/tooltip-entries.js";
 
 const DEFAULT_ARTWORK = "/assets/images/placeholder.png";
@@ -128,16 +129,12 @@ const loadStats = async (container, unit, glossary) => {
   }
 
   const hpContainer = container.querySelector(".unit-card-horizontal-hp");
-  const currentHp = unit.currentHp ?? 0;
-  hpContainer.querySelector("h1").innerText = currentHp;
-  hpContainer.classList.toggle("lowered", typeof unit.maxHp === "number" && currentHp < unit.maxHp);
-  const hpTooltip = glossary?.hud?.hpCurrent;
+  const hp = buildHpViewModel(unit);
+  hpContainer.querySelector("h1").innerText = hp.value;
+  hpContainer.classList.toggle("lowered", hp.lowered);
+  const hpTooltip = glossary?.hud?.[hp.copyKey];
   if (hpTooltip) {
-    await addTooltip(
-      hpContainer,
-      typeof unit.maxHp === "number" ? `${currentHp}/${unit.maxHp} HP` : `${currentHp} HP`,
-      hpTooltip.texts
-    );
+    await addTooltip(hpContainer, hp.title, hpTooltip.texts);
   }
 };
 

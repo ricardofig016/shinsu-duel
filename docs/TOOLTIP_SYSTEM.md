@@ -171,7 +171,8 @@ from the enforced ones.
 | Special-kind position chip (a Landmark or Shinheuh on the board or a card face) | The placement slot's name | Line label, then the kind's own glossary description as compiled display segments — no italic verbose tail, because a kind authors no verbose copy |
 | Deployed unit artwork (`unit-card-horizontal`) | Unit name | The unit's own abilities as segment entries, then its equipment-granted abilities in italic — both keep their inline links |
 | Equipment header icon (both card faces) | Equipment (the glossary type name) | The names of the unit's attachments |
-| Deployed unit hp (`unit-card-horizontal`) | "<current>/<max> HP", or "<current> HP" when the card states no maximum | The glossary's current-hp copy |
+| Deployed unit hp (both card faces) | "<current>/<max> HP", or "<current> HP" when the card states no maximum | The glossary's current-hp copy |
+| Card hp below its maximum on entry | "<entry>/<max> HP" | The glossary's entry-hp copy |
 | Type letter (card-vertical)        | Kind name (standard shows "Unit") or type name | Kind or type summary from the glossary  |
 | Rank trapezoid                     | "Rank" (glossary rank title) | Every rank with its cost range and description, the card's own rank strong, then the italic concept |
 | Attribute header icon              | Server-composed (guide attributes get "Guide - <name>") | The attribute's effect lines (the RULES.md core-mechanic block), then its italic prose description |

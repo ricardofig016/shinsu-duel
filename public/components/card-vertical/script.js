@@ -5,6 +5,7 @@ import { setCardFlipClickable, wireCardFlipClick } from "/utils/card-flip.js";
 import { openCardDetail } from "/components/card-detail-overlay/script.js";
 import { buildCardBackSections, buildUnitHeaderIcons } from "/utils/unit-header-icons.js";
 import { getPlacementSlots } from "/utils/positions.js";
+import { buildHpViewModel } from "/game/viewModels.js";
 import {
   buildEntryTitle,
   buildPositionTooltipEntries,
@@ -634,10 +635,12 @@ const load = async (container, {
   await loadPositions(container, model, unit, glossary);
 
   // hp
-  hpContainer.innerText = unit ? unit.currentHp : model.maxHp ?? "";
-  const hpTooltip = glossary?.hud?.[unit ? "hpCurrent" : "hpMax"];
+  const hp = buildHpViewModel(unit ?? model);
+  hpContainer.innerText = hp.value ?? "";
+  hpContainer.classList.toggle("lowered", hp.lowered);
+  const hpTooltip = glossary?.hud?.[hp.copyKey];
   if (hpTooltip) {
-    await addTooltip(hpContainer, hpTooltip.name, hpTooltip.texts);
+    await addTooltip(hpContainer, hp.title ?? hpTooltip.name, hpTooltip.texts);
   }
 };
 
