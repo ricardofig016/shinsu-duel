@@ -118,7 +118,7 @@
     },
     "activation": {
       "name": "Activation",
-      "description": "The moment a unit uses an ability."
+      "description": "A card triggering another card's passive effects."
     }
   },
   "keywords": {

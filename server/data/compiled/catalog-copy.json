@@ -860,7 +860,7 @@
       "activation": {
         "description": {
           "segments": [
-            "The moment a unit uses an ability."
+            "A card triggering another card's passive effects."
           ]
         }
       }
