@@ -217,7 +217,8 @@ describe("card data audit (source/artifact identity)", () => {
     expect(JSON.stringify(second.output)).toBe(JSON.stringify(first.output));
     expect(JSON.stringify(second.catalogCopy)).toBe(JSON.stringify(first.catalogCopy));
     expect(JSON.stringify(second.catalogMentions)).toBe(JSON.stringify(first.catalogMentions));
-  });
+    // Two full compiles exceed Jest's 5 s default under a parallel full-suite run.
+  }, 30000);
 
   test("card identity is unique and follows the stable name-sorted cardId contract", () => {
     const cards = Object.values(cardsData);
