@@ -243,6 +243,32 @@ describe("board rendering", () => {
     expect(rendererBody("renderFields")).toMatch(/if \(mounted\.signature !== signature\)/);
   });
 
+  test("a newly deployed card is attached before its component mounts tooltips", async () => {
+    const line = fakeElement();
+    const dropSlot = fakeElement();
+    line.appendChild(dropSlot);
+    const mounts = [];
+    const renderFields = new Function(
+      "document", "buildUnitViewModel", "loadComponent",
+      `${COMBAT_SLOT_BLOCK}\n${rendererBody("renderFields")}\n};\nreturn renderFields;`
+    )(
+      { createElement: fakeElement, querySelector: () => line },
+      (unit) => unit,
+      async (element, component) => {
+        expect(component).toBe("unit-card-horizontal");
+        expect(element.parent).toBe(line);
+        mounts.push(element);
+      }
+    );
+    const state = { you: { field: { frontline: [{ id: "unit-1" }] } }, opponent: { field: {} } };
+
+    await renderFields(state, {});
+    await renderFields(state, {});
+
+    expect(mounts).toHaveLength(1);
+    expect(line.children).toEqual([mounts[0], dropSlot]);
+  });
+
   test("a hand press that never moved turns the card over", () => {
     // mousedown clones the drag ghost, so the card itself never sees a click
     // event and the page is what turns it over

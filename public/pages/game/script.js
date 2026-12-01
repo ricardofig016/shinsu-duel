@@ -376,6 +376,7 @@ const renderFields = async (state, socket) => {
           element.dataset.unitId = unitView.id;
           mounted = { element, signature: null };
           registry.set(key, mounted);
+          lineContainer.appendChild(element);
         }
         if (mounted.signature !== signature) {
           await loadComponent(mounted.element, "unit-card-horizontal", {
