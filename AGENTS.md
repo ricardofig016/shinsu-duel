@@ -1,6 +1,7 @@
 # Agent Guidelines
 
 All agents must strictly follow the instructions and guidelines in this file.
+Answer concisely, the user doesn't want an essay for every request. Not everything needs to be explained in depth. A short answer the user actually reads is better than a wall of text that he doesn't.
 
 ## Mission
 
