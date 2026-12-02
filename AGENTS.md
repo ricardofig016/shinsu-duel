@@ -14,6 +14,7 @@ Treat every change as part of the long-term resurrection and evolution of this p
 - System behavior or architecture: read the matching doc in `docs/` (one exists for every major system), then open only the source files that doc names.
 - Card or rule work: `docs/CARD_AUTHORING.md` first.
 - Test or fixture work: `docs/TESTING.md` first (test layout, the `compile:fixtures` pipeline, and fixture conventions).
+- UI styling work that: `docs/UI_THEME.md` first.
 - Needed fact missing from the docs: read the narrowest source that answers it, nothing more, and tell the user about the doc gap.
 
 ## Engineering Principles

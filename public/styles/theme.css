@@ -7,8 +7,7 @@
  * textured panels with gold edges, and warm parchment text.
  *
  * `--border-color` and `--accent-color` exist for pregame.css, which reads
- * them with fallbacks. The game board page opts out of the themed button in
- * global.css and keeps its own image-driven styling.
+ * them with fallbacks.
  */
 :root {
   /* page backdrop and raised surfaces */
@@ -54,8 +53,16 @@
   /* rules page code blocks */
   --code-bg: #1a1c21;
 
-  /* the themed site button: dark textured face, gold rock edge, warm text.
-     The board page resets these in global.css. */
+  /* consumed by pregame.css's fallback reads */
+  --border-color: var(--surface-border);
+  --accent-color: var(--gold);
+}
+
+/* The themed site button (see docs/UI_THEME.md). The board page resets these
+   tokens for its in-play controls; `.themed-buttons` declares them again for
+   site chrome placed on the board. */
+:root,
+.themed-buttons {
   --button-text: #ecd9a0;
   --button-bg: #0e1013;
   --button-face: var(--surface-texture);
@@ -65,8 +72,4 @@
   --button-hover: brightness(1.2);
   --button-active: brightness(0.8);
   --button-active-ring: inset 0 0 0 2px rgba(230, 184, 76, 0.7);
-
-  /* consumed by pregame.css's fallback reads */
-  --border-color: var(--surface-border);
-  --accent-color: var(--gold);
 }

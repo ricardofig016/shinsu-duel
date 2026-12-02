@@ -63,7 +63,9 @@ body::after {
 }
 
 /* The board page keeps its own image-driven chrome: it opts out of the themed
-   button and the page text color, leaving its visuals exactly as they were. */
+   button and the page text color, leaving its visuals exactly as they were.
+   Site chrome placed on the board opts back in with `.themed-buttons`
+   (theme.css). */
 body:has(#game-container) {
   color: initial;
   --button-text: #ffffff;
