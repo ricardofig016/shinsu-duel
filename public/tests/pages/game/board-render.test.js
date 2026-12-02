@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildCombatSlotViewModel, buildShinheuhSlotViewModel } from "../../../game/viewModels.js";
+import { buildCombatSlotViewModel, buildHandCardViewModel, buildShinheuhSlotViewModel } from "../../../game/viewModels.js";
 import { buildPositionTooltipEntries } from "../../../utils/tooltip-entries.js";
 import { clearDragged, draggedHandIndex, setDragged } from "../../../pages/game/board/dragRecord.js";
 
@@ -255,6 +255,58 @@ describe("board rendering", () => {
   });
 });
 
+/** The board's `renderHands` mounted against the stand-ins, counting component mounts. */
+const hands = () => {
+  const containers = { you: fakeElement(), opponent: fakeElement() };
+  const mounts = [];
+  const document = {
+    createElement: () => fakeElement(),
+    querySelector: (selector) => containers[selector.startsWith("#you-container ") ? "you" : "opponent"],
+    querySelectorAll: () => [],
+  };
+  const renderHands = new Function(
+    "document", "window", "loadComponent", "buildHandCardViewModel", "beginCardDrag",
+    `${MOUNTED}\n${moduleBody("board/hands.js")}\nreturn renderHands;`
+  )(
+    document,
+    { innerWidth: 1000 },
+    async (element, component, { card }) => mounts.push({ element, card }),
+    buildHandCardViewModel,
+    () => {}
+  );
+  return { containers, mounts, render: (you, opponent = []) => renderHands({ you: { hand: you }, opponent: { hand: opponent } }) };
+};
+
+describe("the hand", () => {
+  const copy = (instance, cardId = 14) => ({ id: `Card#${cardId}#${instance}`, cardId, name: `Card ${cardId}` });
+
+  test("two copies of one card mount as two cards", async () => {
+    // copies share a cardId, so keying the hand by it mounted one element and
+    // placed it twice: a five-card hand showed four
+    const board = hands();
+    await board.render([copy(129, 46), copy(127), copy(126), copy(125, 96)]);
+    expect(board.containers.you.children).toHaveLength(4);
+    expect(new Set(board.containers.you.children).size).toBe(4);
+    expect(board.mounts).toHaveLength(4);
+  });
+
+  test("playing one copy removes only that copy and keeps the other's element", async () => {
+    const board = hands();
+    await board.render([copy(127), copy(126)]);
+    const [, kept] = board.containers.you.children;
+    await board.render([copy(126)]);
+    expect(board.containers.you.children).toEqual([kept]);
+    expect(board.mounts).toHaveLength(2);
+  });
+
+  test("a redraw of the same hand mounts nothing new", async () => {
+    const board = hands();
+    await board.render([copy(127), copy(126)], [{}, {}]);
+    await board.render([copy(127), copy(126)], [{}, {}]);
+    expect(board.mounts).toHaveLength(4);
+    expect(board.containers.opponent.children).toHaveLength(2);
+  });
+});
 describe("the Shinheuh combat slot", () => {
   test("a seat without a slot gets no element and no placeholder", () => {
     const board = combatSlots();

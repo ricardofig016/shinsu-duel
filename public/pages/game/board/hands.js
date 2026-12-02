@@ -33,10 +33,10 @@ export const renderHands = async (state) => {
     const order = [];
     for (let i = 0; i < state[player].hand.length; i++) {
       const handCard = buildHandCardViewModel(state[player].hand[i], i);
-      // a readable card is keyed by the card itself, so it survives a draw or a
-      // play that shifts the hand; a hidden card is one of several identical
-      // backs and is keyed by its slot
-      const key = `${player}:${handCard.isHidden ? `slot-${i}` : `card-${handCard.card.cardId}`}`;
+      // a readable card is keyed by its instance, so it survives a draw or a
+      // play that shifts the hand and two copies of one card stay two cards; a
+      // hidden card is one of several identical backs and is keyed by its slot
+      const key = `${player}:${handCard.isHidden ? `slot-${i}` : `card-${handCard.instanceId}`}`;
       wanted.add(key);
       let mounted = registry.get(key);
       if (!mounted) {

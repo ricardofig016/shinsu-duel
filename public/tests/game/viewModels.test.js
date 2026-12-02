@@ -428,16 +428,28 @@ describe("buildCardViewModel", () => {
 
 describe("buildHandCardViewModel", () => {
   test("keeps the hand index and hides cards without a card id", () => {
-    const readable = buildHandCardViewModel({ cardId: 7, name: "Known" }, 2);
+    const readable = buildHandCardViewModel({ id: "Card#7#1", cardId: 7, name: "Known" }, 2);
     const hidden = buildHandCardViewModel({}, 0);
 
-    expect(readable).toMatchObject({ index: 2, isHidden: false });
-    expect(hidden).toMatchObject({ index: 0, isHidden: true });
+    expect(readable).toMatchObject({ index: 2, isHidden: false, instanceId: "Card#7#1" });
+    expect(hidden).toMatchObject({ index: 0, isHidden: true, instanceId: null });
+  });
+
+  test("tells two copies of one card apart by instance", () => {
+    const first = buildHandCardViewModel({ id: "Card#14#127", cardId: 14 }, 2);
+    const second = buildHandCardViewModel({ id: "Card#14#126", cardId: 14 }, 3);
+    expect(first.card.cardId).toBe(second.card.cardId);
+    expect(first.instanceId).not.toBe(second.instanceId);
+  });
+
+  test("rejects a readable card without its instance id", () => {
+    expect(() => buildHandCardViewModel({ cardId: 7 }, 0)).toThrow("instance id");
+    expect(() => buildHandCardViewModel({ id: "", cardId: 7 }, 0)).toThrow("instance id");
   });
 
   test("rejects invalid indexes", () => {
-    expect(() => buildHandCardViewModel({ cardId: 7 }, -1)).toThrow(TypeError);
-    expect(() => buildHandCardViewModel({ cardId: 7 }, 1.5)).toThrow(TypeError);
+    expect(() => buildHandCardViewModel({ id: "Card#7#1", cardId: 7 }, -1)).toThrow(TypeError);
+    expect(() => buildHandCardViewModel({ id: "Card#7#1", cardId: 7 }, 1.5)).toThrow(TypeError);
   });
 });
 

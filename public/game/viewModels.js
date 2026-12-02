@@ -174,13 +174,22 @@ export function buildHpViewModel(model) {
   };
 }
 
-/** Mark a hand card hidden or readable, keeping its hand position. */
+/**
+ * Mark a hand card hidden or readable, keeping its hand position. A readable
+ * card carries its instance id (`Card#14#127`): copies of one card share a
+ * `cardId`, so only the instance tells them apart.
+ */
 export function buildHandCardViewModel(card, index) {
   const model = buildCardViewModel(card);
   if (!Number.isInteger(index) || index < 0) {
     throw new TypeError("index must be a non-negative integer.");
   }
-  return { index, isHidden: model.cardId == null, card: model };
+  const isHidden = model.cardId == null;
+  if (isHidden) return { index, isHidden, instanceId: null, card: model };
+  if (typeof card.id !== "string" || card.id === "") {
+    throw new TypeError("a readable hand card needs its instance id.");
+  }
+  return { index, isHidden, instanceId: card.id, card: model };
 }
 
 /**
