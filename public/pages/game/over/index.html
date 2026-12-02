@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Shinsu Duel</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+    <link rel="stylesheet" href="/global.css" />
+    <link rel="stylesheet" href="/pages/game/pregame.css" />
+    <link rel="stylesheet" href="/pages/game/over/styles.css" />
+  </head>
+  <body>
+    <div id="navbar-component"></div>
+
+    <main class="pregame-container allow-scroll">
+      <section class="pregame-panel">
+        <h1 id="over-headline">Game over</h1>
+        <p id="over-detail" class="pregame-hint"></p>
+        <p id="over-ended" class="pregame-hint"></p>
+
+        <div class="pregame-links">
+          <a href="/play" id="over-lobby" class="button">Back to lobby</a>
+          <button type="button" id="over-play-again" class="hidden">Play again</button>
+        </div>
+        <p id="over-error" class="pregame-notice hidden"></p>
+      </section>
+    </main>
+
+    <script type="module" src="/pages/game/over/script.js"></script>
+  </body>
+</html>

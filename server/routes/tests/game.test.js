@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createGameRouter } from "../game.js";
 import { createAccountStore } from "../../accounts/accountStore.js";
+import { createRoomStore, fileRoomStorage } from "../../rooms/roomStore.js";
 
 // The session username comes from a test header, so each request can act as
 // any user without juggling cookies. Accounts live in a temporary file, so the
@@ -26,7 +27,7 @@ function startApp({ rooms = {}, sessions = {} } = {}) {
     next();
   });
   const registry = { get: (roomCode) => sessions[roomCode] ?? null };
-  app.use("/game", createGameRouter({ roomsFilePath: roomsPath, accounts, registry }));
+  app.use("/game", createGameRouter({ rooms: createRoomStore({ storage: fileRoomStorage(roomsPath) }), accounts, registry }));
 
   const server = app.listen(0);
   return new Promise((resolve) => {
@@ -165,6 +166,7 @@ describe("game room routes", () => {
 const WAITING_PAGE = "waiting-room-code";
 const DECK_PAGE = "deck-table-body";
 const BOARD_PAGE = "round-indicator";
+const OVER_PAGE = "over-headline";
 const DENIED_PAGE = "This room is not available";
 
 const ROOM_RECORD = (players, opponent = "friend") => ({ players, opponent, seed: 1 });
@@ -280,5 +282,106 @@ describe("room step routing", () => {
 
     expect(response.status).toBe(404);
     expect(await response.text()).toContain(DENIED_PAGE);
+  });
+
+  test("a finished room sends every address to the over step, even with a live session", async () => {
+    const result = { winner: "Bob", reason: "deck exhausted", endedAt: "2026-01-01T00:00:00.000Z" };
+    await start({
+      rooms: { AB12CD: { ...ROOM_RECORD(["Alice", "Bob"]), result } },
+      sessions: { AB12CD: { isStarted: true } },
+    });
+
+    for (const address of ["/game/AB12CD", "/game/AB12CD/waiting", "/game/AB12CD/deck"]) {
+      const response = await get(address);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/game/AB12CD/over");
+    }
+
+    const over = await get("/game/AB12CD/over");
+    expect(over.status).toBe(200);
+    expect(await over.text()).toContain(OVER_PAGE);
+    expect((await get("/game/AB12CD/over", "Mallory")).status).toBe(403);
+  });
+
+  test("an unfinished room never serves the over step", async () => {
+    await start({ rooms: { AB12CD: ROOM_RECORD(["Alice", "Bob"]) }, sessions: { AB12CD: { isStarted: true } } });
+
+    const response = await get("/game/AB12CD/over");
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/game/AB12CD");
+  });
+});
+
+describe("finished rooms", () => {
+  let app;
+  const RESULT = { winner: "Bob", reason: "deck exhausted", endedAt: "2026-01-01T00:00:00.000Z" };
+  const BOT = { bot: "drunk", deckMethod: "generated" };
+
+  afterEach(async () => {
+    await new Promise((resolve) => app.server.close(resolve));
+    fs.rmSync(path.dirname(app.roomsPath), { recursive: true, force: true });
+  });
+
+  const request = (method, address, user = "Alice") =>
+    fetch(`${app.baseUrl}${address}`, { method, headers: { "x-test-user": user } });
+  const readRooms = () => JSON.parse(fs.readFileSync(app.roomsPath, "utf8"));
+
+  test("the result is served to the room's players only, with whether it can be played again", async () => {
+    app = await startApp({
+      rooms: {
+        BOT001: { players: ["Alice"], opponent: "bot", bot: BOT, seed: 1, result: RESULT },
+        PVP001: { ...ROOM_RECORD(["Alice", "Bob"]), result: RESULT },
+        LIVE01: ROOM_RECORD(["Alice", "Bob"]),
+      },
+    });
+
+    expect(await (await request("GET", "/game/BOT001/result")).json()).toEqual({ ...RESULT, playAgain: true });
+    expect(await (await request("GET", "/game/PVP001/result", "Bob")).json()).toEqual({ ...RESULT, playAgain: false });
+    expect((await request("GET", "/game/PVP001/result", "Mallory")).status).toBe(403);
+    expect((await request("GET", "/game/LIVE01/result")).status).toBe(409);
+    expect((await request("GET", "/game/NOPE99/result")).status).toBe(404);
+  });
+
+  test("play-again opens one seated bot room per finished room", async () => {
+    app = await startApp({ rooms: { BOT001: { players: ["Alice"], opponent: "bot", bot: BOT, seed: 1, result: RESULT } } });
+
+    const first = await request("POST", "/game/BOT001/play-again");
+    const nextRoom = await first.text();
+    const second = await request("POST", "/game/BOT001/play-again");
+
+    expect(first.status).toBe(200);
+    expect(await second.text()).toBe(nextRoom);
+    const rooms = readRooms();
+    expect(rooms[nextRoom]).toEqual({ players: ["Alice"], opponent: "bot", bot: BOT, seed: expect.any(Number) });
+    expect(rooms.BOT001.nextRoom).toBe(nextRoom);
+  });
+
+  test("play-again refuses a bot this server no longer has", async () => {
+    app = await startApp({
+      rooms: { BOT001: { players: ["Alice"], opponent: "bot", bot: { bot: "retired", deckMethod: "generated" }, seed: 1, result: RESULT } },
+    });
+
+    const response = await request("POST", "/game/BOT001/play-again");
+
+    expect(response.status).toBe(409);
+    expect(await response.text()).toBe("This bot is no longer available.");
+    expect(Object.keys(readRooms())).toEqual(["BOT001"]);
+  });
+
+  test("play-again refuses strangers, unfinished rooms, and friend rooms", async () => {
+    app = await startApp({
+      rooms: {
+        BOT001: { players: ["Alice"], opponent: "bot", bot: BOT, seed: 1, result: RESULT },
+        BOT002: { players: ["Alice"], opponent: "bot", bot: BOT, seed: 1 },
+        PVP001: { ...ROOM_RECORD(["Alice", "Bob"]), result: RESULT },
+      },
+    });
+
+    expect((await request("POST", "/game/BOT001/play-again", "Bob")).status).toBe(403);
+    expect((await request("POST", "/game/BOT002/play-again")).status).toBe(409);
+    expect((await request("POST", "/game/PVP001/play-again")).status).toBe(409);
+    expect((await request("POST", "/game/NOPE99/play-again")).status).toBe(404);
+    expect((await request("POST", "/game/BOT001/play-again", null)).status).toBe(401);
+    expect(Object.keys(readRooms())).toHaveLength(3);
   });
 });

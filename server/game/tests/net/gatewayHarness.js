@@ -5,6 +5,7 @@ import { EVENTS } from "../../net/protocol.js";
 import { createTestGame, createLegalDeck } from "../utils.js";
 import { cards } from "../fixtures/cards.js";
 import { buildSlugIndex } from "../../../../server/utils/card-catalog.js";
+import { createRoomStore, memoryRoomStorage } from "../../../../server/rooms/roomStore.js";
 
 /**
  * Fake-socket harness for the socket gateway's unit suites.
@@ -19,6 +20,9 @@ import { buildSlugIndex } from "../../../../server/utils/card-catalog.js";
  * under the given code, and `makeStartedHarness` drives both seats through the
  * pre-game deck selection so the game is running. `presenceGraceMs` is
  * forwarded to the gateway, so a suite can drive the seat-presence window.
+ * Room records live in the suite's `rooms` object behind a real room store
+ * (`roomStore`, or the suite's own); `recordResult` replaces the store's result
+ * write, so a suite can make it fail.
  */
 
 export const ROOM = "ROOM1";
@@ -89,6 +93,8 @@ export const makeHarness = ({
   logger = null,
   isAccountActive = async () => true,
   presenceGraceMs,
+  recordResult,
+  roomStore: injectedStore,
 } = {}) => {
   const registry = new SessionRegistry();
   const createdGames = [];
@@ -98,9 +104,11 @@ export const makeHarness = ({
     return game;
   });
   const deckLibrary = makeDeckLibrary();
+  const roomStore = injectedStore ?? createRoomStore({ storage: memoryRoomStorage(rooms) });
+  if (recordResult) roomStore.recordResult = recordResult;
   const gateway = new SocketGateway({
     registry,
-    loadRoom: async (roomCode) => rooms[roomCode] ?? null,
+    rooms: roomStore,
     createGame,
     deckLibrary,
     catalog: cards,
@@ -121,7 +129,7 @@ export const makeHarness = ({
     return socket;
   };
 
-  return { registry, createdGames, createGame, deckLibrary, gateway, connect };
+  return { registry, rooms, roomStore, createdGames, createGame, deckLibrary, gateway, connect };
 };
 
 export const fullRoom = () => ({ [ROOM]: { players: ["Alice", "Bob"], seed: SEED } });

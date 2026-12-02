@@ -28,10 +28,19 @@ describe("room steps", () => {
     expect(roomStep({ session: { isStarted: true } })).toBe(STEP.BOARD);
   });
 
+  test("a room with a recorded result is over, whatever the registry holds", () => {
+    const room = { players: ["Alice", "Bob"], result: { winner: "Bob", reason: "deck exhausted" } };
+    expect(roomStep({ room, session: null })).toBe(STEP.OVER);
+    expect(roomStep({ room, session: { isStarted: true } })).toBe(STEP.OVER);
+    expect(roomStep({ room, session: { isStarted: false } })).toBe(STEP.OVER);
+    expect(roomStep({ room: { players: [] }, session: { isStarted: true } })).toBe(STEP.BOARD);
+  });
+
   test("each step has one address, and the board keeps the bare room address", () => {
     expect(stepPath("AB12CD", STEP.WAITING)).toBe("/game/AB12CD/waiting");
     expect(stepPath("AB12CD", STEP.DECK)).toBe("/game/AB12CD/deck");
     expect(stepPath("AB12CD", STEP.BOARD)).toBe("/game/AB12CD");
+    expect(stepPath("AB12CD", STEP.OVER)).toBe("/game/AB12CD/over");
     expect(() => stepPath("AB12CD", "lobby")).toThrow(TypeError);
     expect(() => stepDocument("lobby")).toThrow(TypeError);
   });

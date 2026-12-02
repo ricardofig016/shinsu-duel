@@ -17,6 +17,7 @@ import { isDevRoomCode } from "../devRooms.js";
 import { validateDeckCards } from "../../decks/deckValidation.js";
 import { buildDeckFanSlugs } from "../../decks/deckFan.js";
 import { buildSlugIndex } from "../../utils/card-catalog.js";
+import { offersPlayAgain } from "../../rooms/roomStore.js";
 
 const GAME_NAMESPACE = "/game";
 const WAITING_ROOM_MESSAGE = "Game has not started yet.";
@@ -61,7 +62,7 @@ function isPlainObject(value) {
  */
 export default class SocketGateway {
   #registry;
-  #loadRoom;
+  #rooms;
   #createGame;
   #deckLibrary;
   #catalog;
@@ -83,6 +84,9 @@ export default class SocketGateway {
    * restart replaces the session, and the replacement must be able to start.
    */
   #starting = new Map();
+
+  /** Rooms whose result is being recorded, so a room is finished once. */
+  #finishing = new Set();
 
   /** roomCode → connections parked while the room's second player has not joined */
   #waitingRoom = new Map();
@@ -108,7 +112,7 @@ export default class SocketGateway {
 
   constructor({
     registry,
-    loadRoom,
+    rooms,
     createGame,
     deckLibrary,
     catalog,
@@ -120,7 +124,9 @@ export default class SocketGateway {
     if (!registry || typeof registry.ensureSession !== "function" || typeof registry.get !== "function") {
       throw new TypeError("SocketGateway needs a registry exposing ensureSession and get.");
     }
-    if (typeof loadRoom !== "function") throw new TypeError("loadRoom must be a function.");
+    if (!rooms || typeof rooms.get !== "function" || typeof rooms.recordResult !== "function") {
+      throw new TypeError("SocketGateway needs a room store exposing get and recordResult.");
+    }
     if (typeof createGame !== "function") throw new TypeError("createGame must be a function.");
     if (!deckLibrary || typeof deckLibrary.getOwnedDeck !== "function") {
       throw new TypeError("SocketGateway needs a deck library exposing getOwnedDeck.");
@@ -138,7 +144,7 @@ export default class SocketGateway {
     }
 
     this.#registry = registry;
-    this.#loadRoom = loadRoom;
+    this.#rooms = rooms;
     this.#createGame = createGame;
     this.#deckLibrary = deckLibrary;
     this.#catalog = catalog;
@@ -177,9 +183,22 @@ export default class SocketGateway {
         return;
       }
 
-      const room = await this.#loadRoom(roomCode);
+      const room = await this.#rooms.get(roomCode);
       if (!isPlainObject(room) || !Array.isArray(room.players) || !room.players.includes(username)) {
         connection.send(EVENTS.GAME_ERROR, buildError(NOT_A_PARTICIPANT_MESSAGE));
+        connection.close();
+        return;
+      }
+
+      if (room.result) {
+        // A finished room only ever answers with its result: it never starts
+        // another game, whatever the registry holds.
+        connection.send(
+          EVENTS.GAME_OVER,
+          buildGameOverResult(room.result, {
+            playAgain: offersPlayAgain(roomCode, room),
+          })
+        );
         connection.close();
         return;
       }
@@ -372,7 +391,7 @@ export default class SocketGateway {
 
     const game = session.game;
     if (game.gameOver) {
-      connection.send(EVENTS.GAME_OVER, buildGameOverResult(game.gameOver));
+      this.#answerGameOver(session, connection);
       return;
     }
 
@@ -408,7 +427,7 @@ export default class SocketGateway {
 
     const game = session.game;
     if (game.gameOver) {
-      connection.send(EVENTS.GAME_OVER, buildGameOverResult(game.gameOver));
+      this.#answerGameOver(session, connection);
       return;
     }
 
@@ -445,7 +464,7 @@ export default class SocketGateway {
 
     const game = session.game;
     if (game.gameOver) {
-      connection.send(EVENTS.GAME_OVER, buildGameOverResult(game.gameOver));
+      this.#answerGameOver(session, connection);
       return;
     }
 
@@ -653,7 +672,7 @@ export default class SocketGateway {
 
     const game = session.game;
     connection.send(EVENTS.GAME_INIT, buildStateView({ game, revision: session.revision, username }));
-    if (game.gameOver) connection.send(EVENTS.GAME_OVER, buildGameOverResult(game.gameOver));
+    if (game.gameOver) this.#answerGameOver(session, connection);
   }
 
   /**
@@ -881,10 +900,66 @@ export default class SocketGateway {
   }
 
   #broadcastState(session, game) {
-    if (game.gameOver) session.broadcast(EVENTS.GAME_OVER, () => buildGameOverResult(game.gameOver));
+    if (game.gameOver) session.broadcast(EVENTS.GAME_OVER, () => this.#gameOverPayload(session));
     session.broadcast(EVENTS.GAME_UPDATE, (username) =>
       buildStateView({ game, revision: session.revision, username })
     );
+    if (game.gameOver) void this.#finishRoom(session);
+  }
+
+  /**
+   * Answer one connection with the ended game's result. A session still
+   * answering is a room whose result has not been recorded yet (the write
+   * failed), so every answer retries closing it.
+   */
+  #answerGameOver(session, connection) {
+    connection.send(EVENTS.GAME_OVER, this.#gameOverPayload(session));
+    void this.#finishRoom(session);
+  }
+
+  /** The result of a session's ended game, as its seats receive it. */
+  #gameOverPayload(session) {
+    return buildGameOverResult(session.game.gameOver, {
+      playAgain: offersPlayAgain(session.roomCode, {
+        opponent: this.#botSeat(session.roomCode) !== null ? "bot" : "friend",
+      }),
+    });
+  }
+
+  /**
+   * Close a room whose game ended: record the result on the room record, then
+   * free the session. The record is what answers the room from then on, so a
+   * reconnect, a page load, or a server restart all find the result instead of
+   * a room that could start again.
+   *
+   * Runs after the ending broadcast, so every attached connection already holds
+   * the result and the final state; their sockets are closed rather than left
+   * to send moves to a game that no longer exists. A dev room keeps its session
+   * and is never recorded: it is reused, and the console's restart replays it.
+   * A failed write leaves the session in place, which still answers every seat
+   * with the result and retries the close on each answer.
+   */
+  async #finishRoom(session) {
+    const { roomCode } = session;
+    if (isDevRoomCode(roomCode) || this.#finishing.has(roomCode)) return;
+    this.#finishing.add(roomCode);
+    try {
+      await this.#rooms.recordResult(roomCode, buildGameOverResult(session.game.gameOver));
+    } catch (error) {
+      this.#log("error", `SocketGateway: recording the result of room ${roomCode} failed`, { error: error.message });
+      return;
+    } finally {
+      this.#finishing.delete(roomCode);
+    }
+    if (!this.#isCurrentSession(session)) return;
+
+    const bot = this.#botSeats.get(roomCode);
+    this.#botSeats.delete(roomCode);
+    bot?.seat.controller.stop();
+    for (const { username, connection } of this.#dropSession(session)) {
+      if (bot && username === bot.seat.seatName) continue;
+      connection.close?.();
+    }
   }
 
   #startGame(session, { decks, enforceDeckRules, reveal }) {
@@ -931,7 +1006,8 @@ export default class SocketGateway {
    * Drop a room's session: detach the net layer's subscriptions from the game
    * it is leaving behind, cancel a start still resolving for it, take its
    * connections away, and remove it from the registry. The next
-   * `ensureSession` for the room builds a fresh one.
+   * `ensureSession` for the room builds a fresh one. Returns the connections it
+   * took away.
    */
   #dropSession(session) {
     const { roomCode } = session;
@@ -952,11 +1028,13 @@ export default class SocketGateway {
 
     // An abandoned session keeps no connections: without this it could still
     // broadcast into live sockets.
-    for (const { username, connection } of session.connections()) {
+    const connections = session.connections();
+    for (const { username, connection } of connections) {
       session.detach(username, connection);
     }
 
     this.#registry.remove(roomCode);
+    return connections;
   }
 
   /** Move parked connections into the freshly created session. */

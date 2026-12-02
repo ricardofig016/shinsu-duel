@@ -11,6 +11,7 @@ import { segmentsToPlainText } from "../../../public/utils/card-text.js";
 import { buildPositionTooltipEntries } from "../../../public/utils/tooltip-entries.js";
 import { buildCatalogViews, findOrphanArtworks } from "../card-catalog.js";
 import { isTestCard } from "../test-card.js";
+import { createRoomStore, memoryRoomStorage } from "../../rooms/roomStore.js";
 
 const unitEntry = {
   cardId: 10,
@@ -382,7 +383,7 @@ describe("cards route", () => {
   let baseUrl;
 
   beforeAll(async () => {
-    ({ server } = createGameServer({ loadRoom: async () => null, logToFile: false }));
+    ({ server } = createGameServer({ rooms: createRoomStore({ storage: memoryRoomStorage() }), logToFile: false }));
     await new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", resolve);
@@ -470,7 +471,7 @@ describe("positions route", () => {
   let baseUrl;
 
   beforeAll(async () => {
-    ({ server } = createGameServer({ loadRoom: async () => null, logToFile: false }));
+    ({ server } = createGameServer({ rooms: createRoomStore({ storage: memoryRoomStorage() }), logToFile: false }));
     await new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", resolve);

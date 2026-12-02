@@ -10,6 +10,7 @@ import positions from "./positions.js";
 import rules from "./rules.js";
 import traits from "./traits.js";
 import { createAccountStore } from "../accounts/accountStore.js";
+import { createRoomStore } from "../rooms/roomStore.js";
 import { createAuthRouter } from "./auth.js";
 import { createDecksRouter } from "./decks.js";
 import { createGameRouter } from "./game.js";
@@ -27,12 +28,14 @@ import { createPlayRouter } from "./play.js";
  * The content routes hold no runtime state, so they stay module singletons.
  *
  * @param {{ accounts?: object, deckLibrary?: object, catalog?: object,
- *   registry?: object, authRouter?: object }} [options] `registry` is the
- *   session registry the game routes read to resolve a room's current step;
+ *   registry?: object, rooms?: object, authRouter?: object }} [options]
+ *   `registry` is the session registry the game routes read to resolve a
+ *   room's current step; `rooms` is the room store they share with the socket
+ *   gateway;
  *   `authRouter` replaces the whole `/auth` router, for a boot that needs its
  *   own login behavior rather than its own storage.
  */
-export function createRouter({ accounts = createAccountStore(), deckLibrary, catalog, registry, authRouter } = {}) {
+export function createRouter({ accounts = createAccountStore(), deckLibrary, catalog, registry, rooms = createRoomStore(), authRouter } = {}) {
   const router = express.Router();
 
   const decksOptions = { accounts, ...(deckLibrary ? { library: deckLibrary } : {}), ...(catalog ? { catalog } : {}) };
@@ -43,7 +46,7 @@ export function createRouter({ accounts = createAccountStore(), deckLibrary, cat
   router.use("/cards", cards);
   router.use("/conditions", conditions);
   router.use("/decks", createDecksRouter(decksOptions));
-  router.use("/game", createGameRouter({ accounts, registry }));
+  router.use("/game", createGameRouter({ accounts, registry, rooms }));
   router.use("/glossary", glossary);
   router.use("/login", login);
   router.use("/play", createPlayRouter({ accounts }));

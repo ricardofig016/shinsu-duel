@@ -1,5 +1,5 @@
 import { loadComponent, addTooltip, releaseTooltip } from "/utils/component-util.js";
-import { redirectToLogin } from "/utils/auth-redirect.js";
+import { authFetch, redirectToLogin } from "/utils/auth-redirect.js";
 import { EVENTS, ERROR_CODES } from "/game/protocol.js";
 import { createGameStore } from "/game/store.js";
 import {
@@ -24,6 +24,7 @@ import {
   buildUseAbilityAction,
 } from "/game/actions.js";
 import { STEP, roomCodeFromPath, followRoomStep } from "/game/steps.js";
+import { playAgain } from "/game/playAgain.js";
 import { getGlossary } from "/utils/glossary.js";
 import { getCardCatalog } from "/utils/card-catalog.js";
 import { getPositions } from "/utils/positions.js";
@@ -122,13 +123,50 @@ const alignHandCards = () => {
   });
 };
 
+/**
+ * The end-of-game screen. The result arrives twice: inside every final state
+ * view, and as the server's `game-over` result, which alone says whether the
+ * room offers another game, so the screen keeps the richest result it has
+ * seen. "View board" hides the screen until the player asks for it again.
+ */
+const gameOverScreen = { result: null, dismissed: false };
+
+const renderGameOver = () => {
+  const model = buildGameOverViewModel(gameOverScreen.result, store.state?.you?.username);
+  const showing = model !== null && !gameOverScreen.dismissed;
+  document.querySelector("#game-over-overlay").classList.toggle("hidden", !showing);
+  document.querySelector("#game-over-reopen").classList.toggle("hidden", model === null || showing);
+  if (!model) return;
+  document.querySelector("#game-over-headline").textContent = model.headline;
+  document.querySelector("#game-over-detail").textContent = model.detail;
+  document.querySelector("#game-over-play-again").classList.toggle("hidden", !model.playAgain);
+};
+
 const showGameOver = (gameOver) => {
-  const model = buildGameOverViewModel(gameOver, store.state?.you?.username);
-  document.querySelector("#game-over-overlay").classList.toggle("hidden", model === null);
-  if (model) {
-    document.querySelector("#game-over-headline").textContent = model.headline;
-    document.querySelector("#game-over-detail").textContent = `${model.winner} wins: ${model.reason}`;
-  }
+  if (!gameOver) return;
+  gameOverScreen.result = { ...gameOver, playAgain: gameOver.playAgain ?? gameOverScreen.result?.playAgain };
+  renderGameOver();
+};
+
+const setupGameOverScreen = (roomCode) => {
+  document.querySelector("#game-over-view-board").addEventListener("click", () => {
+    gameOverScreen.dismissed = true;
+    renderGameOver();
+  });
+  document.querySelector("#game-over-reopen").addEventListener("click", () => {
+    gameOverScreen.dismissed = false;
+    renderGameOver();
+  });
+  const playAgainButton = document.querySelector("#game-over-play-again");
+  playAgainButton.addEventListener("click", async () => {
+    playAgainButton.disabled = true;
+    const outcome = await playAgain(roomCode, { request: authFetch });
+    if (outcome.ok) return;
+    playAgainButton.disabled = false;
+    const error = document.querySelector("#game-over-error");
+    error.textContent = outcome.message;
+    error.classList.remove("hidden");
+  });
 };
 
 /* ── mounted elements ─────────────────────────────────────────────────── */
@@ -1003,8 +1041,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // The room moves back to the deck step when a dev room restarts, so the
-  // board hands the browser over to whichever step the server names.
-  followRoomStep(socket, roomCode, STEP.BOARD, { ignore: [EVENTS.GAME_INIT] });
+  // board hands the browser over to whichever step the server names. The game
+  // ending is shown here, over the final board, rather than on the over step.
+  followRoomStep(socket, roomCode, STEP.BOARD, { ignore: [EVENTS.GAME_INIT, EVENTS.GAME_OVER] });
+  setupGameOverScreen(roomCode);
 
   // Every snapshot is the whole board, so updates that arrive while a render is
   // running collapse into it: rendering each one would paint the same board

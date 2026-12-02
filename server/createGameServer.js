@@ -8,8 +8,7 @@ import winston from "winston";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { createRouter } from "./routes/router.js";
-import { roomsFilePath } from "./routes/game.js";
-import { readJsonFile } from "./utils/file-util.js";
+import { createRoomStore } from "./rooms/roomStore.js";
 import { createSeededGame } from "./game/gameFactory.js";
 import { devRoomLoggingBackends } from "./game/logging/GameFileLogger.js";
 import SessionRegistry from "./game/net/SessionRegistry.js";
@@ -19,15 +18,11 @@ import { createAccountStore } from "./accounts/accountStore.js";
 import defaultDeckLibrary from "./decks/deckLibrary.js";
 import cardsData from "./data/cards.json" with { type: "json" };
 
-async function readFileRoom(code) {
-  return (await readJsonFile(roomsFilePath))[code] ?? null;
-}
-
 /**
  * Assemble the express app, the HTTP server, and Socket.IO with the game
  * socket gateway attached.
  *
- * The collaborators of the gateway (session registry, room lookup, game
+ * The collaborators of the gateway (session registry, room store, game
  * factory) are injectable so tests can boot this exact stack in-process with
  * their own room store and card catalog; production uses the defaults and
  * only `server/app.js` calls this without arguments.
@@ -35,8 +30,8 @@ async function readFileRoom(code) {
  * @param {object} [args]
  * @param {import("./game/net/SessionRegistry.js").default} [args.registry]
  *   session registry backing the gateway
- * @param {(roomCode: string) => Promise<object|null>} [args.loadRoom]
- *   room lookup by code
+ * @param {object} [args.rooms] room store (`server/rooms/roomStore.js`) the
+ *   game routes and the gateway share; defaults to the production rooms file
  * @param {Function} [args.createGame] `({ roomCode, usernames, seed, decks, enforceDeckRules }) => GameState`
  * @param {object} [args.deckLibrary] deck collection the pre-game deck
  *   selection resolves picks against (defaults to the production library)
@@ -55,9 +50,9 @@ async function readFileRoom(code) {
  *   pattern (see GameFileLogger) ever write there
  * @returns {{ app: express.Express, server: import("http").Server,
  *   io: import("socket.io").Server, gateway: SocketGateway,
- *   registry: SessionRegistry }}
+ *   registry: SessionRegistry, rooms: object }}
  */
-export function createGameServer({ registry = new SessionRegistry(), loadRoom, createGame, deckLibrary = defaultDeckLibrary, catalog = cardsData, accounts = createAccountStore(), authRouter, createBotSeat = assembleBotSeat, logToFile = true, gameLogDirectory = "server/logs/games" } = {}) {
+export function createGameServer({ registry = new SessionRegistry(), rooms = createRoomStore(), createGame, deckLibrary = defaultDeckLibrary, catalog = cardsData, accounts = createAccountStore(), authRouter, createBotSeat = assembleBotSeat, logToFile = true, gameLogDirectory = "server/logs/games" } = {}) {
   const app = express();
   const server = createServer(app);
   const io = new Server(server);
@@ -98,11 +93,11 @@ export function createGameServer({ registry = new SessionRegistry(), loadRoom, c
   });
 
   app.use(express.static(path.resolve("public")));
-  app.use("/", createRouter({ accounts, deckLibrary, catalog, registry, ...(authRouter ? { authRouter } : {}) }));
+  app.use("/", createRouter({ accounts, deckLibrary, catalog, registry, rooms, ...(authRouter ? { authRouter } : {}) }));
 
   const gameGateway = new SocketGateway({
     registry,
-    loadRoom: loadRoom ?? readFileRoom,
+    rooms,
     createGame: createGame ?? (({ roomCode, usernames, seed, decks, enforceDeckRules }) =>
       createSeededGame({
         roomCode,
@@ -120,5 +115,5 @@ export function createGameServer({ registry = new SessionRegistry(), loadRoom, c
   });
   gameGateway.attach(io);
 
-  return { app, server, io, gateway: gameGateway, registry };
+  return { app, server, io, gateway: gameGateway, registry, rooms };
 }

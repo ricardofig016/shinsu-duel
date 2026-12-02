@@ -37,12 +37,15 @@ describe("bot rooms over the wire", () => {
 
   /** Wrap a bot seat so every event delivered to its connection is recorded. */
   const recordingSeat = (seat) => {
+    // Bound to this test's record: a seat outlives its test when a presence
+    // window fires after the harness closed, and must not write into the next.
+    const deliveries = botDeliveries;
     const controller = {
       stop: () => seat.controller.stop(),
       get connection() {
         return {
           send: (event, payload) => {
-            botDeliveries.push({ event, payload });
+            deliveries.push({ event, payload });
             seat.controller.send(event, payload);
           },
         };
@@ -177,6 +180,41 @@ describe("bot rooms over the wire", () => {
       "the bot never passed."
     );
     expect(alice.payloadsOf(EVENTS.GAME_ERROR)).toHaveLength(0);
+  });
+
+  test("a finished bot room offers another game, stops its bot, and continues in a fresh room", async () => {
+    await bootHarness({ record: true });
+    const { roomCode, alice } = await connectBotRoom({ bot: "whatever", deckMethod: "mirror" });
+    const deck = await harness.createDeck("Alice", "Alice's deck", harness.legalDeckSlugs());
+    harness.selectDeck(alice, deck.id);
+    await harness.waitFor(() => alice.lastPayloadOf(EVENTS.GAME_INIT) !== null, "the game never started.");
+
+    // Alice cannot draw at the next round start, so the round ends the game.
+    harness.registry.get(roomCode).game.playerStates.Alice.deck = [];
+    const pass = alicePasses(alice);
+    await harness.waitFor(
+      () => {
+        pass();
+        return alice.lastPayloadOf(EVENTS.GAME_OVER) !== null;
+      },
+      "the game never ended."
+    );
+
+    expect(alice.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ winner: BOT_WHATEVER, reason: "deck exhausted", playAgain: true });
+    await harness.waitFor(() => harness.registry.get(roomCode) === null, "the finished room was never closed.");
+    expect(harness.rooms[roomCode].result.winner).toBe(BOT_WHATEVER);
+    expect(botDeliveries.some((entry) => entry.event === EVENTS.GAME_OVER)).toBe(true);
+
+    const cookie = await harness.login("Alice");
+    const response = await fetch(`${harness.baseUrl}/game/${roomCode}/play-again`, { method: "POST", headers: { cookie } });
+    const nextRoom = await response.text();
+    expect(response.status).toBe(200);
+    expect(harness.rooms[nextRoom]).toMatchObject({ players: ["Alice"], opponent: "bot", bot: { bot: "whatever", deckMethod: "mirror" } });
+
+    // The fresh room assembles a fresh bot seat and reaches deck selection.
+    const next = await harness.connectPlayer({ username: "Alice", roomCode: nextRoom });
+    await harness.waitFor(() => next.lastPayloadOf(EVENTS.GAME_DECK_STATUS) !== null, "the fresh room never reached selection.");
+    expect(assembledSeats).toHaveLength(2);
   });
 
   test("the mirror mirrors a deck the human edited between pick and start", async () => {

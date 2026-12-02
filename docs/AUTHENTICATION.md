@@ -34,8 +34,8 @@ Route contracts:
 
 | Contract | Routes |
 | -------- | ------ |
-| `requirePageSession` | `GET /play`, `GET /decks`, `GET /game/:roomCode`, `GET /game/:roomCode/waiting`, `GET /game/:roomCode/deck` |
-| `requireApiSession` | `GET /decks/data`, `POST /decks/validate`, `POST /decks`, `PUT /decks/:id`, `DELETE /decks/:id`, `POST /game/createRoom`, `POST /game/:roomCode/join` |
+| `requirePageSession` | `GET /play`, `GET /decks`, `GET /game/:roomCode`, `GET /game/:roomCode/waiting`, `GET /game/:roomCode/deck`, `GET /game/:roomCode/over` |
+| `requireApiSession` | `GET /decks/data`, `POST /decks/validate`, `POST /decks`, `PUT /decks/:id`, `DELETE /decks/:id`, `POST /game/createRoom`, `POST /game/:roomCode/join`, `GET /game/:roomCode/result`, `POST /game/:roomCode/play-again` |
 | No gate | `GET /login`, all `/auth/*`, and the read-only content surface: the home page, the cards page and its data route, the rules page and its content routes, plus the glossary, affiliation, position, and trait data routes |
 
 Each route factory takes an `accounts` option defaulting to the production store, so a boot that injects its own accounts (a test harness, an embedded server) injects them into the login routes, the gate, and the socket at once.

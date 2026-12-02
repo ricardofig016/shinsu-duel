@@ -105,16 +105,27 @@ export function buildError(message, code = null, requestId = null) {
 }
 
 /**
- * Build the end-of-game payload from the engine's result.
+ * Build the end-of-game payload from the engine's result, or from the result a
+ * finished room recorded. `playAgain` tells the seat whether the room offers a
+ * fresh game against the same opponent; without it the payload is the bare
+ * result, which is what the room record stores.
+ *
+ * @param {{ winner: string, reason: string }} gameOver
+ * @param {{ playAgain?: boolean }} [options]
  */
-export function buildGameOverResult(gameOver) {
+export function buildGameOverResult(gameOver, { playAgain } = {}) {
   if (!gameOver || typeof gameOver !== "object") {
     throw new TypeError("gameOver must be an object with winner and reason.");
   }
   assertNonEmptyString(gameOver.winner, "gameOver.winner");
   assertNonEmptyString(gameOver.reason, "gameOver.reason");
+  if (playAgain !== undefined && typeof playAgain !== "boolean") {
+    throw new TypeError("playAgain must be a boolean.");
+  }
 
-  return { winner: gameOver.winner, reason: gameOver.reason };
+  const result = { winner: gameOver.winner, reason: gameOver.reason };
+  if (playAgain !== undefined) result.playAgain = playAgain;
+  return result;
 }
 
 /**

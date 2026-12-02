@@ -11,7 +11,7 @@ The layer lives in `server/game/net/` and has one job per module:
 | Module                | Responsibility                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------ |
 | `GameSession.js`      | One live game: two seats, the players' connections, the `GameState`, revision counter |
-| `SessionRegistry.js`  | Maps room codes to sessions; sessions live until the process exits or a dev-room restart replaces them |
+| `SessionRegistry.js`  | Maps room codes to sessions; a session lives until its room finishes, a dev-room restart replaces it, or the process exits |
 | `roomSteps.js`        | The room's current step, and the address and document each step serves                |
 | `protocol.js`         | Owns every event name and payload builder; builders are pure                          |
 | `socketGateway.js`    | Binds Socket.IO to sessions; validates every inbound message                          |
@@ -19,7 +19,9 @@ The layer lives in `server/game/net/` and has one job per module:
 | `eventFirehose.js`    | Streams compact engine event lines to a dev room's seats                              |
 | `debugQueries.js`     | The dev console's read-only queries and their projections                             |
 
-`server/createGameServer.js` assembles the express app, the HTTP server, Socket.IO, and the gateway. Its collaborators (session registry, room lookup, game factory, file logging) are injectable; `server/app.js` is the production entry that calls it with defaults, and the test harness boots the same factory with test doubles. The same registry is handed to the game routes (`server/routes/game.js`), which resolve a room's step from it.
+`server/createGameServer.js` assembles the express app, the HTTP server, Socket.IO, and the gateway. Its collaborators (session registry, room store, game factory, file logging) are injectable; `server/app.js` is the production entry that calls it with defaults, and the test harness boots the same factory with test doubles. The same registry and the same room store are handed to the game routes (`server/routes/game.js`), which resolve a room's step from them.
+
+Room records belong to the room store (`server/rooms/roomStore.js`), the only writer of `server/data/rooms.json`: a record is `{ players, opponent, bot?, seed, result?, nextRoom? }`. Every write is a read-modify-write of the whole file, so the store serializes reads and writes in one queue (a read sees every write asked for before it) and replaces the file in one rename; the routes (creating and joining rooms, playing again) and the gateway (recording results) share one store per boot. Its storage is injectable (`fileRoomStorage`, `memoryRoomStorage`).
 
 ---
 
@@ -34,7 +36,7 @@ A `GameSession` is created on demand when a seat connects to a two-player room (
 
 A **seat** holds that player's current connections in a set. A **connection** is anything with `send(event, payload)` (sockets also get `close`). One player can play from several tabs because every tab is just another connection on the same seat, and a bot opponent occupies a seat the same way without a socket (see [Bot Seats](#bot-seats)). `attach`/`detach` are idempotent, and `isFull()`/`isEmpty()` describe seat occupancy.
 
-Sessions are never deleted on disconnect. They live until the process exits, so a dropped player rejoins the exact game, open decision included. This matches the express-session memory store, which also does not survive a restart. The one thing that does drop a session is a dev-room restart, which replaces it with a fresh one and moves the connections over (see [Dev Console](#dev-console)).
+Sessions are never deleted on disconnect, so a dropped player rejoins the exact game, open decision included. Two things drop a session: the room finishing (see [Game Over](#game-over)), and a dev-room restart, which replaces it with a fresh one and moves the connections over (see [Dev Console](#dev-console)). An unfinished session does not survive a process restart, matching the express-session memory store.
 
 ---
 
@@ -55,7 +57,7 @@ All names come from `EVENTS` in `protocol.js`; the net layer contains no raw eve
 | `game-init`           | server → client  | game start, rejoin to a started session, answer to a state request              |
 | `game-update`         | server → client  | after each accepted action or decision, broadcast to every seat                 |
 | `game-error`          | server → client  | a rejected message; delivered to the sender only                                |
-| `game-over`           | server → client  | the action that ends the game, and again for any action sent after game over    |
+| `game-over`           | server → client  | the action that ends the game, any action sent after it, and every connection to a finished room |
 | `game-waiting`        | server → client  | a lone player in an unfinished room (no session can exist yet)                  |
 | `game-hand-peek`      | server → client  | a hand-peek reveal, delivered to the peeking player's connections only          |
 | `game-deck-status`    | server → client  | selection progress, redacted to the receiving seat                               |
@@ -69,7 +71,7 @@ Every payload is built in `protocol.js` and builders return the exact object on 
 
 - `buildStateView({ game, revision, username })` wraps `GameState.getClientState(username)` with the session revision. The shape of that per-username view (hidden opponent hand, owner-only pending decision, condition magnitudes, runtime traits, equipment, granted abilities, positions) is documented in `GAMESTATE_ARCHITECTURE.md`.
 - `buildError(message, code, requestId)` returns `{ message }`, plus `code` when the rejection carries one, plus `requestId` when the refusal answers a dev-console query, so the console settles exactly that query. A refusal that answers no query carries no `requestId`, and the console leaves its queries in flight when it sees one. `code` is validated against `ERROR_CODES`, so a client can act on the reason instead of on the message text; an identity failure (`unauthenticated`) is the only coded rejection today (see `AUTHENTICATION.md`).
-- `buildGameOverResult(gameOver)` returns `{ winner, reason }`.
+- `buildGameOverResult(gameOver, { playAgain })` returns `{ winner, reason }`, plus `playAgain` when given: whether the room offers a fresh game against the same opponent (`offersPlayAgain` in the room store: a bot room outside the dev rooms). The seats always receive it with `playAgain`; the bare result is what the room records.
 - `buildWaitingPayload()` returns the fixed waiting message.
 - `buildHandPeek(peek)` returns an independent copy of the reveal.
 - `buildDeckSelect({ deckId })` returns `{ deckId }` for the inbound selection.
@@ -109,11 +111,11 @@ Rejected input never bumps the counter, so a client comparing revisions can tell
 
 ## Deck Selection
 
-A room is in exactly one of three steps: `waiting` (no session, so the second player has never connected), `deck` (session exists, game not created), or `board` (session started). `roomSteps.js` derives the step from the room record and the session registry, and owns the address and the document of each step; the client mirrors that table in `public/game/steps.js`. This section owns the pre-game flow:
+A room is in exactly one of four steps: `waiting` (no session, so the second player has never connected), `deck` (session exists, game not created), `board` (session started), or `over` (the room record holds a result, whatever the registry holds). `roomSteps.js` derives the step from the room record and the session registry, and owns the address and the document of each step; the client mirrors that table in `public/game/steps.js`. This section owns the pre-game flow:
 
-- **Addresses.** `GET /game/:roomCode`, `GET /game/:roomCode/waiting`, and `GET /game/:roomCode/deck` (`server/routes/game.js`) all resolve the room's current step and serve it; a request that named another step is redirected (302) to the canonical address of the step the room is in: `/game/:code/waiting`, `/game/:code/deck`, and the bare `/game/:code` for the board. Each step is a page of its own (`public/pages/game/waiting/`, `public/pages/game/deck/`, and `public/pages/game/index.html`), so an address a player bookmarked or shared always lands them where the room actually is.
+- **Addresses.** `GET /game/:roomCode`, `GET /game/:roomCode/waiting`, `GET /game/:roomCode/deck`, and `GET /game/:roomCode/over` (`server/routes/game.js`) all resolve the room's current step and serve it; a request that named another step is redirected (302) to the canonical address of the step the room is in: `/game/:code/waiting`, `/game/:code/deck`, `/game/:code/over`, and the bare `/game/:code` for the board. Each step is a page of its own (`public/pages/game/waiting/`, `public/pages/game/deck/`, `public/pages/game/over/`, and `public/pages/game/index.html`), so an address a player bookmarked or shared always lands them where the room actually is.
 - **Joining.** A room address is the only door into a room, and reading one never seats anyone. A visitor who is not in the room's player list and finds a free seat is served the waiting room, whose page claims the seat with `POST /game/:roomCode/join`; an unknown code answers 404 and a full room 403, both serving `public/pages/game/denied.html`. The play page only navigates to the room address, whether the room code was typed there or arrived as an invite link. The waiting room shows the room code with a copy-invite-link button (copying the bare room address, the one a player shares), the two seat slots, a dev-room notice when the code names a dev room (`public/game/devRooms.js`, the client mirror of the server's check), and a leave link back to `/play`.
-- **Handing over.** A page that receives a message naming a different step sends the browser to that step's address (`followRoomStep`): `game-waiting` is the waiting step, `game-deck-status` the deck step, `game-init` the board. A page keeps its own step's events when it needs their payload.
+- **Handing over.** A page that receives a message naming a different step sends the browser to that step's address (`followRoomStep`): `game-waiting` is the waiting step, `game-deck-status` the deck step, `game-init` the board, `game-over` the over step. A page keeps its own step's events when it needs their payload.
 - **Picking.** `submitDeckSelect` validates the payload (`{ deckId }`), the sender's seat, and that the game has not started; resolves the deck through the deck library (`getOwnedDeck`, so a foreign or unknown deck is rejected); and gates selectability: a normal room accepts only decks the live validation calls legal, a dev room (`isDevRoomCode`) accepts anything buildable. The accepted pick is stored on the session (one per seat, replaced on re-pick, kept across disconnects, cleared at start) and broadcast to both seats as `game-deck-status`.
 - **Starting.** Once both seats are connected and both hold a valid pick, the gateway re-validates every pick against the live deck library (a deck deleted, made unbuildable, or made illegal in a normal room between pick and start sends that seat back to selection), resolves the stored slugs to cardIds through the compiled catalog, and creates the game with `{ decks, enforceDeckRules }`. `enforceDeckRules` is false only in a dev room where some picked deck is illegal. Picks are cleared once the game started; a pick sent afterwards is rejected ("The game has already started."). Two picks landing together, or a pick racing the second connection, can both ask for the start, and resolving picks is asynchronous; the gateway keeps one in-flight start per session, so the game is created once from the picks that triggered it.
 - **Revealing.** Both picks are locked at start, so the decks stop being secret: the gateway broadcasts `game-deck-reveal` immediately before `game-init`, carrying each seat's deck name and the slugs of its fan: up to three distinct units, the deck's most expensive ones, listed cheapest first (`server/decks/deckFan.js`). The deck step plays the reveal as a five second beat and then hands the browser to the board; `game-init` arriving during the beat does not cut it short, so both seats see it whole.
@@ -152,6 +154,18 @@ The command surface the console exposes for these messages, and what each comman
 
 ---
 
+## Game Over
+
+The ending broadcast (`game-over`, then the final `game-update`) reaches every seat first. The gateway then closes the room: it records the bare result on the room record through `recordResult`, which stamps `endedAt` and keeps the first result if asked again, then stops the room's bot seat, drops the session, and closes the seats' sockets. From then on the record answers the room: the over step, `GET /game/:roomCode/result` (the result and `playAgain`, for the room's players), and the socket guard above. A server restart cannot reopen a finished room because the step reads the record before the registry.
+
+- **Dev rooms** are never recorded and keep their session, because they are reused: the board keeps the result on screen and `debug.restart()` replays the room.
+- **A failed write** is logged and leaves the session in place, which still answers every seat with the result; every such answer (a late action, a state request, a reconnect) retries the close.
+- **Play again** (`POST /game/:roomCode/play-again`) opens a fresh bot room with the same bot spec and the player already seated, and stores its code on the finished room as `nextRoom`, so a repeated request lands in the same room. Only rooms `offersPlayAgain` accepts qualify, and only while the server still has their bot and deck method.
+
+The board shows the ending over the final board, with links back to the lobby, to view the board (a button reopens the result), and to play again when the result offers it (`public/game/playAgain.js`). The over step shows the same result for every later visit.
+
+---
+
 ## Connection Lifecycle and Reconnect
 
 On connect the gateway validates the room code, the session username, and that the username still has an account, then:
@@ -159,6 +173,7 @@ On connect the gateway validates the room code, the session username, and that t
 - registers the inbound handlers for that socket,
 - parks the connection with `game-waiting` when the room has only one player, absorbing it into the session once the room completes,
 - otherwise ensures the session exists, attaches the connection to its seat, and enters the [deck step](#deck-selection): once both seats are connected, each picks a deck, and the game starts with those decks when both picks are valid (broadcast `game-deck-reveal`, then `game-init`),
+- answers a connection to a finished room with its `game-over` result and closes it, before any session is touched, so a finished room never starts again,
 - answers a rejoin to a started session with the current `game-init` view, and a rejoin to a room still in the waiting or deck step with the message that step sends (`game-waiting` when no session exists yet, otherwise `game-deck-status`).
 
 A connection that fails validation is answered with `game-error` and closed. A missing room code carries no code field; a missing username or a vanished account carries `unauthenticated`, which is how the client knows to log in again.

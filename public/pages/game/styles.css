@@ -393,6 +393,19 @@ hr {
   font-size: 3.5rem;
 }
 
+.game-over-actions {
+  justify-content: center;
+  gap: 1rem;
+}
+
+#game-over-reopen {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+}
+
 #peek-overlay-cards {
   max-height: 50vh;
   gap: 0.3rem;

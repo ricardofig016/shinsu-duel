@@ -1,15 +1,10 @@
 import express from "express";
-import path from "path";
-import crypto from "node:crypto";
 import winston from "winston";
-import { readJsonFile, writeJsonFile } from "../utils/file-util.js";
-import { generateSeed } from "../game/utils/SeededRng.js";
 import { createAccountStore } from "../accounts/accountStore.js";
 import { createAuthGate } from "./authentication.js";
 import { botPlaystyles, botDeckMethods } from "../bots/botSeat.js";
+import { createRoomStore, isRoomFull, offersPlayAgain } from "../rooms/roomStore.js";
 import { STEP, roomStep, stepPath, stepDocument, deniedDocument } from "../game/net/roomSteps.js";
-
-export const roomsFilePath = path.resolve("server/data/rooms.json");
 
 // middleware
 const logger = winston.createLogger({
@@ -22,36 +17,20 @@ const logger = winston.createLogger({
 });
 
 /**
- * Game routes with injectable storage, so tests can drive room creation and
- * joining against a temporary rooms file.
+ * Game routes: creating and joining rooms, continuing a finished bot room, and
+ * serving each room address the step the room is in.
  *
- * @param {{ roomsFilePath?: string, accounts?: object, registry?: object }} [options]
- *   `accounts` is the account store the session gate reads, injectable so a
- *   server boot shares one store across the login routes, the gate, and the
- *   socket. `registry` is the session registry the room pages read to resolve
- *   which step a room is in; without it every room reads as waiting.
+ * @param {{ rooms?: object, accounts?: object, registry?: object }} [options]
+ *   `rooms` is the room store (`server/rooms/roomStore.js`), shared with the
+ *   socket gateway so both write through one serialized store. `accounts` is
+ *   the account store the session gate reads, injectable so a server boot
+ *   shares one store across the login routes, the gate, and the socket.
+ *   `registry` is the session registry the room pages read to resolve which
+ *   step a room is in; without it every unfinished room reads as waiting.
  */
-export function createGameRouter({
-  roomsFilePath: roomsFile = roomsFilePath,
-  accounts = createAccountStore(),
-  registry = null,
-} = {}) {
+export function createGameRouter({ rooms = createRoomStore(), accounts = createAccountStore(), registry = null } = {}) {
   const router = express.Router();
   const { requireApiSession, requirePageSession } = createAuthGate({ accounts });
-
-  /**
-   * Serialized read-modify-write over the rooms runtime file. The JSON file has
-   * no atomic compare-and-swap, so two concurrent joins would each read the
-   * same player list and the last write would silently drop the other join
-   * (leaving a seat locked out of its own room). Every mutation queues behind
-   * the previous one.
-   */
-  let roomFileQueue = Promise.resolve();
-  const withRoomFileLock = (task) => {
-    const run = roomFileQueue.then(task);
-    roomFileQueue = run.catch(() => {});
-    return run;
-  };
 
   router.get("/", (req, res) => {
     res.redirect("/play");
@@ -71,35 +50,16 @@ export function createGameRouter({
       botSpec = { bot, deckMethod };
     }
 
-    withRoomFileLock(async () => {
-      const rooms = await readJsonFile(roomsFile);
-      let roomCode;
-      do roomCode = crypto.randomInt(0, 36 ** 6).toString(36).toUpperCase().padStart(6, "0");
-      while (rooms[roomCode]);
-      rooms[roomCode] = {
-        players: [],
-        opponent,
-        ...(botSpec ? { bot: botSpec } : {}),
-        seed: generateSeed(),
-      };
-
-      await writeJsonFile(roomsFile, rooms);
-      logger.info(
-        `Room created with code: ${roomCode}, opponent: ${opponent}${botSpec ? `, bot: ${botSpec.bot}/${botSpec.deckMethod}` : ""}`
-      );
-      return roomCode;
-    })
-      .then((roomCode) => res.send(roomCode))
+    rooms
+      .create({ opponent, bot: botSpec })
+      .then((roomCode) => {
+        logger.info(
+          `Room created with code: ${roomCode}, opponent: ${opponent}${botSpec ? `, bot: ${botSpec.bot}/${botSpec.deckMethod}` : ""}`
+        );
+        res.send(roomCode);
+      })
       .catch(next);
   });
-
-  /**
-   * Whether a room's human seats are all taken. A bot room is full once its
-   * creator has claimed the seat: the other seat belongs to the bot and no
-   * second human can join.
-   * @param {object} room a room record
-   */
-  const isRoomFull = (room) => room.players.length >= 2 || (room.opponent === "bot" && room.players.length >= 1);
 
   /**
    * Serve the step the room is in, wherever the request asked to be.
@@ -115,8 +75,7 @@ export function createGameRouter({
     const { roomCode } = req.params;
     const username = req.session.username;
     try {
-      const rooms = await readJsonFile(roomsFile);
-      const room = roomCode ? rooms[roomCode] : undefined;
+      const room = roomCode ? await rooms.get(roomCode) : null;
       if (!room) {
         logger.warn(`Invalid access attempt to inexistant room: ${roomCode} by user: ${username}`);
         // Add request context to help track where malformed requests originate from
@@ -127,12 +86,14 @@ export function createGameRouter({
         );
         return res.status(404).sendFile(deniedDocument());
       }
+      // A finished room is always full: its game only started once every seat
+      // was taken.
       if (!room.players.includes(username) && isRoomFull(room)) {
         logger.warn(`Invalid access attempt to room: ${roomCode} by user: ${username}`);
         return res.status(403).sendFile(deniedDocument());
       }
 
-      const step = roomStep({ session: registry?.get(roomCode) ?? null });
+      const step = roomStep({ room, session: registry?.get(roomCode) ?? null });
       if (step !== requested) return res.redirect(stepPath(roomCode, step));
       return res.sendFile(stepDocument(step));
     } catch (error) {
@@ -140,35 +101,84 @@ export function createGameRouter({
     }
   };
 
-  // The board keeps the bare room address; the two pre-game steps are named.
+  // The board keeps the bare room address; the other steps are named.
   router.get("/:roomCode", requirePageSession, serveRoomStep(STEP.BOARD));
   router.get("/:roomCode/waiting", requirePageSession, serveRoomStep(STEP.WAITING));
   router.get("/:roomCode/deck", requirePageSession, serveRoomStep(STEP.DECK));
+  router.get("/:roomCode/over", requirePageSession, serveRoomStep(STEP.OVER));
+
+  /** The result of a finished room, for its players. */
+  router.get("/:roomCode/result", requireApiSession, async (req, res, next) => {
+    const { roomCode } = req.params;
+    const username = req.session.username;
+    try {
+      const room = await rooms.get(roomCode);
+      if (!room) return res.status(404).send("Invalid room code");
+      if (!room.players.includes(username)) return res.status(403).send("You are not a player in this room.");
+      if (!room.result) return res.status(409).send("This room's game has not ended.");
+      return res.json({
+        winner: room.result.winner,
+        reason: room.result.reason,
+        endedAt: room.result.endedAt,
+        playAgain: offersPlayAgain(roomCode, room),
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   router.post("/:roomCode/join", requireApiSession, (req, res, next) => {
     const { roomCode } = req.params;
     const username = req.session.username;
 
-    withRoomFileLock(async () => {
-      const rooms = await readJsonFile(roomsFile);
-      if (!rooms[roomCode]) {
-        logger.warn(`Attempt to join invalid room code: ${roomCode}`);
-        return { status: 404, body: "Invalid room code" };
-      }
-      if (rooms[roomCode].players.includes(username)) {
-        logger.info(`Player ${username} already in room: ${roomCode}`);
-        return { status: 200, body: `Player ${username} already in room: ${roomCode}` };
-      }
-      if (isRoomFull(rooms[roomCode])) {
-        logger.warn(`Attempt to join full room: ${roomCode}`);
-        return { status: 403, body: "Room is full" };
-      }
-      rooms[roomCode].players.push(username);
-      await writeJsonFile(roomsFile, rooms);
-      logger.info(`Player ${username} joined room: ${roomCode}`);
-      return { status: 200, body: `Player ${username} joined room: ${roomCode}` };
-    })
-      .then(({ status, body }) => res.status(status).send(body))
+    rooms
+      .join(roomCode, username)
+      .then((outcome) => {
+        if (outcome === "missing") {
+          logger.warn(`Attempt to join invalid room code: ${roomCode}`);
+          return res.status(404).send("Invalid room code");
+        }
+        if (outcome === "full") {
+          logger.warn(`Attempt to join full room: ${roomCode}`);
+          return res.status(403).send("Room is full");
+        }
+        logger.info(`Player ${username} ${outcome === "seated" ? "already in" : "joined"} room: ${roomCode}`);
+        return res
+          .status(200)
+          .send(outcome === "seated" ? `Player ${username} already in room: ${roomCode}` : `Player ${username} joined room: ${roomCode}`);
+      })
+      .catch(next);
+  });
+
+  /**
+   * Continue a finished bot room in a fresh one against the same bot. Answers
+   * the new room's code; asking again answers the same code.
+   */
+  router.post("/:roomCode/play-again", requireApiSession, (req, res, next) => {
+    const { roomCode } = req.params;
+    rooms
+      .get(roomCode)
+      .then((room) => {
+        // The fresh room plays the same bot, which this server must still have.
+        if (room?.bot && !(botPlaystyles.has(room.bot.bot) && botDeckMethods.has(room.bot.deckMethod))) {
+          return { status: "retired" };
+        }
+        return rooms.playAgain(roomCode, req.session.username);
+      })
+      .then(({ status, roomCode: nextRoom }) => {
+        if (status === "opened") {
+          logger.info(`Room ${roomCode} continued in room: ${nextRoom}`);
+          return res.send(nextRoom);
+        }
+        const [code, message] = {
+          missing: [404, "Invalid room code"],
+          forbidden: [403, "You are not a player in this room."],
+          unfinished: [409, "This room's game is still being closed. Reload the page and try again."],
+          unavailable: [409, "Only a bot room can be played again."],
+          retired: [409, "This bot is no longer available."],
+        }[status];
+        return res.status(code).send(message);
+      })
       .catch(next);
   });
 

@@ -4,6 +4,7 @@ node_modules/
 dist/
 
 server/data/rooms.json
+server/data/rooms.json.*.tmp
 server/data/users.json
 server/data/decks.json
 

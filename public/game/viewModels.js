@@ -256,13 +256,19 @@ export function buildFireChargeViewModel(state) {
   };
 }
 
-/** The game-over overlay state, or null while the game runs. */
+/**
+ * The end-of-game screen state, or null while the game runs. `playAgain` is
+ * whether the room offers a fresh game against the same opponent; only the
+ * server's result says so, so a bare engine result never offers one.
+ */
 export function buildGameOverViewModel(gameOver, username) {
   if (!gameOver) return null;
   return {
     headline: gameOver.winner === username ? "Victory" : "Defeat",
+    detail: `${gameOver.winner} wins: ${gameOver.reason}`,
     winner: gameOver.winner,
     reason: gameOver.reason,
+    playAgain: gameOver.playAgain === true,
   };
 }
 

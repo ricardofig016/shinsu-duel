@@ -83,6 +83,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     goToStep(roomCode, STEP.DECK);
   });
   socket.on(EVENTS.GAME_INIT, () => goToStep(roomCode, STEP.BOARD));
+  socket.on(EVENTS.GAME_OVER, () => goToStep(roomCode, STEP.OVER));
   socket.on(EVENTS.GAME_ERROR, (payload) => {
     if (payload?.code === ERROR_CODES.UNAUTHENTICATED) {
       socket.disconnect();

@@ -14,6 +14,7 @@ describe("room step addresses", () => {
     expect(stepPath("AB12CD", STEP.WAITING)).toBe("/game/AB12CD/waiting");
     expect(stepPath("AB12CD", STEP.DECK)).toBe("/game/AB12CD/deck");
     expect(stepPath("AB12CD", STEP.BOARD)).toBe("/game/AB12CD");
+    expect(stepPath("AB12CD", STEP.OVER)).toBe("/game/AB12CD/over");
     expect(roomPath("AB12CD")).toBe("/game/AB12CD");
     expect(() => stepPath("AB12CD", "lobby")).toThrow(TypeError);
   });
@@ -52,6 +53,7 @@ describe("room addresses read back", () => {
     expect(stepFromPath("/game/AB12CD")).toBe(STEP.BOARD);
     expect(stepFromPath("/game/AB12CD/waiting")).toBe(STEP.WAITING);
     expect(stepFromPath("/game/AB12CD/deck")).toBe(STEP.DECK);
+    expect(stepFromPath("/game/AB12CD/over")).toBe(STEP.OVER);
   });
 
   test("an address that names no room step has none", () => {
@@ -66,11 +68,12 @@ describe("stepForEvent", () => {
     expect(stepForEvent(EVENTS.GAME_WAITING)).toBe(STEP.WAITING);
     expect(stepForEvent(EVENTS.GAME_DECK_STATUS)).toBe(STEP.DECK);
     expect(stepForEvent(EVENTS.GAME_INIT)).toBe(STEP.BOARD);
+    // A finished room answers a connection with its result alone.
+    expect(stepForEvent(EVENTS.GAME_OVER)).toBe(STEP.OVER);
   });
 
   test("a message that names no step maps to none", () => {
     expect(stepForEvent(EVENTS.GAME_UPDATE)).toBeNull();
-    expect(stepForEvent(EVENTS.GAME_OVER)).toBeNull();
     expect(stepForEvent(EVENTS.GAME_DECK_REVEAL)).toBeNull();
     expect(stepForEvent(undefined)).toBeNull();
   });

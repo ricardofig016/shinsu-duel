@@ -15,6 +15,7 @@ export const STEP = Object.freeze({
   WAITING: "waiting",
   DECK: "deck",
   BOARD: "board",
+  OVER: "over",
 });
 
 /** URL suffix of each step; the board keeps the bare room address. */
@@ -22,6 +23,7 @@ export const STEP_PATHS = Object.freeze({
   [STEP.WAITING]: "/waiting",
   [STEP.DECK]: "/deck",
   [STEP.BOARD]: "",
+  [STEP.OVER]: "/over",
 });
 
 /** The room address for one of its steps. */
@@ -60,13 +62,15 @@ export function stepFromPath(pathname) {
 /**
  * The step a server message puts the room in, or null for a message that
  * carries no step. Every message a connection receives on connect names one:
- * the waiting message, the selection progress, or the first state view.
+ * the waiting message, the selection progress, the first state view, or the
+ * result of a finished room.
  * @param {string} event one of the protocol's inbound event names
  */
 export function stepForEvent(event) {
   if (event === EVENTS.GAME_WAITING) return STEP.WAITING;
   if (event === EVENTS.GAME_DECK_STATUS) return STEP.DECK;
   if (event === EVENTS.GAME_INIT) return STEP.BOARD;
+  if (event === EVENTS.GAME_OVER) return STEP.OVER;
   return null;
 }
 
@@ -76,7 +80,7 @@ export function goToStep(roomCode, step) {
 }
 
 /** The inbound messages that name the room's step. */
-export const STEP_EVENTS = Object.freeze([EVENTS.GAME_WAITING, EVENTS.GAME_DECK_STATUS, EVENTS.GAME_INIT]);
+export const STEP_EVENTS = Object.freeze([EVENTS.GAME_WAITING, EVENTS.GAME_DECK_STATUS, EVENTS.GAME_INIT, EVENTS.GAME_OVER]);
 
 /**
  * Follow the room's step on a connection: whenever a message names a step the

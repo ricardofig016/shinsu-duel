@@ -5,6 +5,7 @@ import path from "path";
 import { createGameServer } from "../../../../server/createGameServer.js";
 import { createDeckLibrary } from "../../../../server/decks/deckLibrary.js";
 import { createAuthRouter } from "../../../../server/routes/auth.js";
+import { createRoomStore, memoryRoomStorage } from "../../../../server/rooms/roomStore.js";
 import { EVENTS } from "../../net/protocol.js";
 import { createTestGame, setupGameWithHands, createLegalDeck } from "../utils.js";
 import { cards } from "../fixtures/cards.js";
@@ -169,7 +170,7 @@ export async function createNetHarness({ createGame: customCreateGame, createBot
   const authRouter = createAuthRouter({ accounts });
 
   const { server, io, registry } = createGameServer({
-    loadRoom: async (roomCode) => rooms[roomCode] ?? null,
+    rooms: createRoomStore({ storage: memoryRoomStorage(rooms) }),
     deckLibrary: deckStore,
     catalog: cards,
     accounts,

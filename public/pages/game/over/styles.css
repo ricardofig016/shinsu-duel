@@ -1,0 +1,9 @@
+/* The over step: the result of a finished room, in the pre-game panel shell. */
+
+#over-headline {
+  font-size: 3rem;
+}
+
+.pregame-container > .pregame-panel {
+  margin: auto;
+}

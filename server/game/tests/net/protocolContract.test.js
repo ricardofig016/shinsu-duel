@@ -422,6 +422,8 @@ describe("game-error: rejections are exact and leave state untouched", () => {
 });
 
 describe("game-over: exact delivery to both seats", () => {
+  const RESULT = { winner: "Bob", reason: "deck exhausted" };
+
   const exhaustAliceDeckAndPass = async () => {
     const seated = await harness.seatPlayers();
     const session = harness.registry.get(seated.roomCode);
@@ -429,12 +431,11 @@ describe("game-over: exact delivery to both seats", () => {
     seated.alice.emit(EVENTS.GAME_ACTION, PASS_TURN);
     await seated.alice.next(EVENTS.GAME_UPDATE);
     seated.bob.emit(EVENTS.GAME_ACTION, PASS_TURN);
-    return seated;
+    return { ...seated, session };
   };
 
   test("the ending action broadcasts the exact result and final state", async () => {
-    const { roomCode, alice, bob } = await exhaustAliceDeckAndPass();
-    const session = harness.registry.get(roomCode);
+    const { alice, bob, session } = await exhaustAliceDeckAndPass();
 
     // The result and the final state are broadcast back to back, so wait for
     // presence instead of consuming the stream event by event.
@@ -448,31 +449,37 @@ describe("game-over: exact delivery to both seats", () => {
     );
 
     for (const client of [alice, bob]) {
-      expect(client.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ winner: "Bob", reason: "deck exhausted" });
-      expect(client.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual({ winner: "Bob", reason: "deck exhausted" });
+      expect(client.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
+      expect(client.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual(RESULT);
     }
-    expect(session.game.gameOver).toEqual({ winner: "Bob", reason: "deck exhausted" });
+    expect(session.game.gameOver).toEqual(RESULT);
   });
 
-  test("actions after game over return the result without touching state", async () => {
-    const { roomCode, alice } = await exhaustAliceDeckAndPass();
-    const session = harness.registry.get(roomCode);
+  test("the room closes: the result is recorded, the session freed, and the seats disconnected", async () => {
+    const { roomCode, alice, bob } = await exhaustAliceDeckAndPass();
 
     await harness.waitFor(
-      () => alice.payloadsOf(EVENTS.GAME_OVER).length >= 1 && alice.payloadsOf(EVENTS.GAME_UPDATE).length >= 2,
-      "the ending broadcast never reached Alice."
+      () => harness.rooms[roomCode].result !== undefined && harness.registry.get(roomCode) === null,
+      "the finished room was never closed."
     );
-    const revision = session.revision;
+    await harness.waitFor(() => !alice.socket.connected && !bob.socket.connected, "the seats were never disconnected.");
+    expect(harness.rooms[roomCode].result).toEqual({ ...RESULT, endedAt: expect.any(String) });
+  });
 
-    const lateOver = alice.next(EVENTS.GAME_OVER);
-    alice.emit(EVENTS.GAME_ACTION, PASS_TURN);
+  test("rejoining a finished room answers its result and starts nothing", async () => {
+    const { roomCode } = await exhaustAliceDeckAndPass();
+    await harness.waitFor(() => harness.registry.get(roomCode) === null, "the finished room was never closed.");
+    const games = harness.createGameCalls;
 
-    expect(await lateOver).toEqual({ winner: "Bob", reason: "deck exhausted" });
-    expect(alice.payloadsOf(EVENTS.GAME_ERROR)).toEqual([]);
-    expect(session.revision).toBe(revision);
+    const again = await harness.connectPlayer({ username: "Alice", roomCode });
+
+    await harness.waitFor(() => again.lastPayloadOf(EVENTS.GAME_OVER) !== null, "the result never arrived.");
+    expect(again.payloadsOf(EVENTS.GAME_OVER)).toEqual([{ ...RESULT, playAgain: false }]);
+    expect(again.payloadsOf(EVENTS.GAME_DECK_STATUS)).toEqual([]);
+    expect(harness.registry.get(roomCode)).toBeNull();
+    expect(harness.createGameCalls).toBe(games);
   });
 });
-
 describe("generate-fire-charge-action: the hwayeomsa core mechanic over the wire", () => {
   test("a qualifying player gains a charge and a Fire Core through the exact client payload", async () => {
     const { roomCode, alice } = await harness.seatPlayers({ hands: { Alice: ["Test Hwayeomsa"] } });

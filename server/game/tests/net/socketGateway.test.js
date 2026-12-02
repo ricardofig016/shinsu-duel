@@ -3,6 +3,9 @@ import SocketGateway from "../../net/socketGateway.js";
 import SessionRegistry from "../../net/SessionRegistry.js";
 import { EVENTS, TRANSPORT_EVENTS, ERROR_CODES, buildWaitingPayload, buildDeckStatus } from "../../net/protocol.js";
 import { cards } from "../fixtures/cards.js";
+import { createRoomStore, memoryRoomStorage } from "../../../rooms/roomStore.js";
+
+const makeRooms = () => createRoomStore({ storage: memoryRoomStorage() });
 import {
   ROOM,
   DEV_ROOM,
@@ -22,16 +25,16 @@ import {
 
 describe("SocketGateway construction", () => {
   test.each([
-    ["registry", { loadRoom: async () => null, createGame: () => {} }],
-    ["loadRoom", { registry: new SessionRegistry(), createGame: () => {} }],
-    ["createGame", { registry: new SessionRegistry(), loadRoom: async () => null }],
-    ["deckLibrary", { registry: new SessionRegistry(), loadRoom: async () => null, createGame: () => {}, catalog: cards }],
-    ["catalog", { registry: new SessionRegistry(), loadRoom: async () => null, createGame: () => {}, deckLibrary: makeDeckLibrary() }],
+    ["registry", { rooms: makeRooms(), createGame: () => {} }],
+    ["rooms", { registry: new SessionRegistry(), createGame: () => {} }],
+    ["createGame", { registry: new SessionRegistry(), rooms: makeRooms() }],
+    ["deckLibrary", { registry: new SessionRegistry(), rooms: makeRooms(), createGame: () => {}, catalog: cards }],
+    ["catalog", { registry: new SessionRegistry(), rooms: makeRooms(), createGame: () => {}, deckLibrary: makeDeckLibrary() }],
     [
       "isAccountActive",
       {
         registry: new SessionRegistry(),
-        loadRoom: async () => null,
+        rooms: makeRooms(),
         createGame: () => {},
         deckLibrary: makeDeckLibrary(),
         catalog: cards,
@@ -731,39 +734,181 @@ describe("inbound decision validation", () => {
 });
 
 describe("game over", () => {
-  const makeEndedGameHarness = async () => {
-    const harness = await makeStartedHarness();
+  const RESULT = { winner: "Bob", reason: "deck exhausted" };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+  const endGame = async (harness) => {
     const game = harness.createdGames[0];
     game.playerStates.Alice.deck = [];
-    harness.alice.trigger(EVENTS.GAME_ACTION, passTurn);
-    harness.bob.trigger(EVENTS.GAME_ACTION, passTurn);
+    await harness.alice.trigger(EVENTS.GAME_ACTION, passTurn);
+    await harness.bob.trigger(EVENTS.GAME_ACTION, passTurn);
+    await flush();
     return harness;
   };
 
-  test("the ending action broadcasts game-over and the final state", async () => {
-    const { alice, bob } = await makeEndedGameHarness();
+  test("the ending action broadcasts the result, then the final state, to both seats", async () => {
+    const { alice, bob } = await endGame(await makeStartedHarness());
 
     for (const socket of [alice, bob]) {
-      expect(socket.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({
-        winner: "Bob",
-        reason: "deck exhausted",
-      });
-      expect(socket.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual({
-        winner: "Bob",
-        reason: "deck exhausted",
-      });
+      expect(socket.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
+      expect(socket.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual(RESULT);
+      const events = socket.emitted.map((entry) => entry.event);
+      expect(events.lastIndexOf(EVENTS.GAME_OVER)).toBeLessThan(events.lastIndexOf(EVENTS.GAME_UPDATE));
     }
   });
 
-  test("actions after game over return the result without touching state", async () => {
-    const { alice, registry } = await makeEndedGameHarness();
-    const session = registry.get(ROOM);
-    const revision = session.revision;
+  test("the room records the result, frees its session, and closes the seats' sockets", async () => {
+    const { rooms, registry, alice, bob } = await endGame(await makeStartedHarness());
+
+    expect(rooms[ROOM].result).toEqual({ ...RESULT, endedAt: expect.any(String) });
+    expect(registry.get(ROOM)).toBeNull();
+    expect(alice.closed).toBe(true);
+    expect(bob.closed).toBe(true);
+  });
+
+  test("a connection to a finished room gets the result alone and never starts a game", async () => {
+    const harness = await endGame(await makeStartedHarness());
+
+    const again = await harness.connect({ roomCode: ROOM, username: "Alice" });
+
+    expect(again.payloadsOf(EVENTS.GAME_OVER)).toEqual([{ ...RESULT, playAgain: false }]);
+    expect(again.payloadsOf(EVENTS.GAME_DECK_STATUS)).toEqual([]);
+    expect(again.closed).toBe(true);
+    expect(harness.registry.get(ROOM)).toBeNull();
+    expect(harness.createGame).toHaveBeenCalledTimes(1);
+  });
+
+  test("a room finished before a restart stays finished: no session is ever built for it", async () => {
+    const rooms = fullRoom();
+    rooms[ROOM].result = { ...RESULT, endedAt: "2026-01-01T00:00:00.000Z" };
+    const harness = makeHarness({ rooms });
+
+    const alice = await harness.connect({ roomCode: ROOM, username: "Alice" });
+    const bob = await harness.connect({ roomCode: ROOM, username: "Bob" });
+
+    for (const socket of [alice, bob]) expect(socket.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
+    expect(harness.registry.size).toBe(0);
+    expect(harness.createGame).not.toHaveBeenCalled();
+  });
+
+  test("the room store receives the bare engine result, once", async () => {
+    const harness = await makeStartedHarness();
+    const recordResult = jest.spyOn(harness.roomStore, "recordResult");
+
+    await endGame(harness);
+
+    expect(recordResult).toHaveBeenCalledTimes(1);
+    expect(recordResult).toHaveBeenCalledWith(ROOM, RESULT);
+  });
+
+  test("a failed result write keeps the session, which still answers with the result", async () => {
+    const logger = { error: jest.fn(), warn: jest.fn(), info: jest.fn() };
+    const rooms = fullRoom();
+    const harness = makeHarness({ rooms, logger, recordResult: async () => { throw new Error("disk full"); } });
+    const alice = await harness.connect({ roomCode: ROOM, username: "Alice" });
+    const bob = await harness.connect({ roomCode: ROOM, username: "Bob" });
+    const aliceDeck = harness.deckLibrary.createDeck({ owner: "Alice", name: "A", cards: legalSlugs() });
+    const bobDeck = harness.deckLibrary.createDeck({ owner: "Bob", name: "B", cards: legalSlugs() });
+    await alice.trigger(EVENTS.GAME_DECK_SELECT, { deckId: aliceDeck.id });
+    await bob.trigger(EVENTS.GAME_DECK_SELECT, { deckId: bobDeck.id });
+    await endGame({ ...harness, alice, bob });
+
+    expect(logger.error).toHaveBeenCalledWith(expect.stringMatching(/recording the result/), { error: "disk full" });
+    expect(harness.registry.get(ROOM)).not.toBeNull();
+    expect(alice.closed).toBe(false);
+    expect(rooms[ROOM].result).toBeUndefined();
 
     await alice.trigger(EVENTS.GAME_ACTION, passTurn);
+    expect(alice.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
+  });
 
-    expect(alice.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ winner: "Bob", reason: "deck exhausted" });
-    expect(alice.payloadsOf(EVENTS.GAME_ERROR)).toHaveLength(0);
+  test("a failed result write is retried by the next answer, which then closes the room", async () => {
+    const rooms = fullRoom();
+    let failures = 1;
+    const harness = makeHarness({ rooms });
+    const record = harness.roomStore.recordResult.bind(harness.roomStore);
+    harness.roomStore.recordResult = async (...args) => {
+      if (failures-- > 0) throw new Error("disk full");
+      return record(...args);
+    };
+    const alice = await harness.connect({ roomCode: ROOM, username: "Alice" });
+    const bob = await harness.connect({ roomCode: ROOM, username: "Bob" });
+    const aliceDeck = harness.deckLibrary.createDeck({ owner: "Alice", name: "A", cards: legalSlugs() });
+    const bobDeck = harness.deckLibrary.createDeck({ owner: "Bob", name: "B", cards: legalSlugs() });
+    await alice.trigger(EVENTS.GAME_DECK_SELECT, { deckId: aliceDeck.id });
+    await bob.trigger(EVENTS.GAME_DECK_SELECT, { deckId: bobDeck.id });
+    await endGame({ ...harness, alice, bob });
+    expect(rooms[ROOM].result).toBeUndefined();
+
+    await alice.trigger(EVENTS.GAME_STATE_REQUEST);
+    await flush();
+
+    expect(rooms[ROOM].result).toEqual({ ...RESULT, endedAt: expect.any(String) });
+    expect(harness.registry.get(ROOM)).toBeNull();
+    expect(alice.closed).toBe(true);
+  });
+
+  test("a connection whose room read straddles the game's end never reopens the room", async () => {
+    // Storage reads resolve only when released, so a connection can read the
+    // room record before the result is written and resume after the close.
+    const records = fullRoom();
+    const held = [];
+    let holding = false;
+    const storage = memoryRoomStorage(records);
+    const store = createRoomStore({
+      storage: {
+        read: () => {
+          if (!holding) return storage.read();
+          holding = false;
+          const snapshot = structuredClone(records);
+          return new Promise((resolve) => held.push(() => resolve(snapshot)));
+        },
+        write: storage.write,
+      },
+    });
+    const harness = makeHarness({ rooms: records, roomStore: store });
+    const alice = await harness.connect({ roomCode: ROOM, username: "Alice" });
+    const bob = await harness.connect({ roomCode: ROOM, username: "Bob" });
+    const aliceDeck = harness.deckLibrary.createDeck({ owner: "Alice", name: "A", cards: legalSlugs() });
+    const bobDeck = harness.deckLibrary.createDeck({ owner: "Bob", name: "B", cards: legalSlugs() });
+    await alice.trigger(EVENTS.GAME_DECK_SELECT, { deckId: aliceDeck.id });
+    await bob.trigger(EVENTS.GAME_DECK_SELECT, { deckId: bobDeck.id });
+
+    holding = true;
+    const late = harness.connect({ roomCode: ROOM, username: "Alice" });
+    await flush();
+    await endGame({ ...harness, alice, bob });
+    await flush();
+    while (held.length > 0) held.shift()();
+    const socket = await late;
+    await flush();
+
+    expect(records[ROOM].result).toEqual({ ...RESULT, endedAt: expect.any(String) });
+    expect(harness.registry.get(ROOM)).toBeNull();
+    expect(harness.createGame).toHaveBeenCalledTimes(1);
+    expect(socket.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
+    expect(socket.payloadsOf(EVENTS.GAME_DECK_STATUS)).toEqual([]);
+    expect(socket.closed).toBe(true);
+  });
+
+  test("a dev room is never recorded and keeps its session for the console", async () => {
+    const harness = await endGame(await makeStartedHarness({ rooms: devRoom() }));
+
+    expect(harness.rooms[DEV_ROOM].result).toBeUndefined();
+    expect(harness.registry.get(DEV_ROOM)).not.toBeNull();
+    expect(harness.alice.closed).toBe(false);
+  });
+
+  test("actions after game over return the result without touching state", async () => {
+    const harness = await makeStartedHarness({ rooms: devRoom() });
+    await endGame(harness);
+    const session = harness.registry.get(DEV_ROOM);
+    const revision = session.revision;
+
+    await harness.alice.trigger(EVENTS.GAME_ACTION, passTurn);
+
+    expect(harness.alice.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
+    expect(harness.alice.payloadsOf(EVENTS.GAME_ERROR)).toHaveLength(0);
     expect(session.revision).toBe(revision);
   });
 });

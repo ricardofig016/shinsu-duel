@@ -150,11 +150,20 @@
     </div>
 
     <!-- game over -->
-    <div id="game-over-overlay" class="overlay hidden">
+    <div id="game-over-overlay" class="overlay themed-buttons hidden">
       <div class="overlay-panel container-vertical">
         <h1 id="game-over-headline">Game over</h1>
         <p id="game-over-detail"></p>
+        <div class="game-over-actions container-horizontal">
+          <a href="/play" id="game-over-lobby" class="button">Back to lobby</a>
+          <button type="button" id="game-over-view-board">View board</button>
+          <button type="button" id="game-over-play-again" class="hidden">Play again</button>
+        </div>
+        <p id="game-over-error" class="hidden"></p>
       </div>
+    </div>
+    <div id="game-over-reopen-anchor" class="themed-buttons">
+      <button type="button" id="game-over-reopen" class="hidden">Show result</button>
     </div>
 
     <!-- skill drop veil: covers the whole opponent side while dragging a skill -->

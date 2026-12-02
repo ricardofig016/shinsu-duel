@@ -129,7 +129,7 @@ describe("debug action intake", () => {
     session.game.gameOver = { winner: "Alice", reason: "lighthouses depleted" };
     await alice.trigger(EVENTS.GAME_DEBUG_ACTION, command("debug-force-turn-action"));
 
-    expect(alice.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ winner: "Alice", reason: "lighthouses depleted" });
+    expect(alice.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ winner: "Alice", reason: "lighthouses depleted", playAgain: false });
   });
 
   test("the debug channel cannot reach a player action", async () => {

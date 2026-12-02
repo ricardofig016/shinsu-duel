@@ -562,17 +562,28 @@ describe("buildGameOverViewModel", () => {
   test("declares victory for the winning player", () => {
     expect(buildGameOverViewModel({ winner: "Alice", reason: "deck exhausted" }, "Alice")).toEqual({
       headline: "Victory",
+      detail: "Alice wins: deck exhausted",
       winner: "Alice",
       reason: "deck exhausted",
+      playAgain: false,
     });
   });
 
   test("declares defeat for the losing player", () => {
     expect(buildGameOverViewModel({ winner: "Bob", reason: "deck exhausted" }, "Alice")).toEqual({
       headline: "Defeat",
+      detail: "Bob wins: deck exhausted",
       winner: "Bob",
       reason: "deck exhausted",
+      playAgain: false,
     });
+  });
+
+  test("offers another game only when the result says the room does", () => {
+    const result = { winner: "Bob", reason: "deck exhausted" };
+    expect(buildGameOverViewModel({ ...result, playAgain: true }, "Alice").playAgain).toBe(true);
+    expect(buildGameOverViewModel({ ...result, playAgain: false }, "Alice").playAgain).toBe(false);
+    expect(buildGameOverViewModel({ ...result, playAgain: "yes" }, "Alice").playAgain).toBe(false);
   });
 
   test("is null while the game runs", () => {
