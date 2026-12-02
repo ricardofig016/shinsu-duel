@@ -162,6 +162,18 @@ describe("compile-nodes structured-node validation", () => {
     )).toThrow('card.passives[0].trigger: unknown trigger type "banana"');
   });
 
+  test("compileNode keeps a side target only on triggers that use it", () => {
+    expect(compileNode(
+      { type: "deal_damage", amount: 1, target: { side: "enemy" }, trigger: { type: "kill", target: { side: "enemy" } } },
+      "card.passives[0]"
+    ).trigger.target).toEqual({ side: "enemy" });
+
+    expect(() => compileNode(
+      { type: "deal_damage", amount: 1, target: { side: "enemy" }, triggers: [{ type: "round_start", target: { side: "enemy" } }] },
+      "card.passives[0]"
+    )).toThrow('card.passives[0].triggers[0].target: trigger type "round_start" does not accept a target');
+  });
+
   test("compileNode rejects an unknown predicate type on a conditional", () => {
     expect(() => compileNode(
       { type: "conditional", if: { type: "banana" }, then: { type: "noop" } },

@@ -2,6 +2,7 @@ import LifecycleEngine from "./LifecycleEngine.js";
 import EVT from "../EventCatalog.js";
 import { matchesTriggerSource } from "../utils/triggerSource.js";
 import { meetsDamageThreshold } from "../utils/damageThreshold.js";
+import { matchesRelativeSide } from "../utils/triggerSide.js";
 
 /**
  * Maps typed trigger ASTs (from compiler) to runtime event subscriptions.
@@ -13,7 +14,7 @@ import { meetsDamageThreshold } from "../utils/damageThreshold.js";
  *   equip   — unit is equipped with a specific card
  *   deploy  — unit is summoned
  *   given   — a specific skill resolves an effect on the unit
- *   kill    — unit kills a unit, optionally of a specific rank
+ *   kill    — unit kills a unit, optionally filtered by rank and side
  *   ally_dies — an allied unit dies
  *   skills_played — the bearer's owner has played N skills this game
  */
@@ -101,9 +102,13 @@ export default class TriggerManager {
         break;
       case "kill":
         this._subscribeEvent(unitId, EVT.UNIT_KILLED, targetCardId, transformType, gameState,
-          (payload) => (payload.killerId === unitId || payload.sourceId === unitId) &&
-            (!trigger.rank || gameState._findUnit(payload.targetId)?.card?.rank === trigger.rank) &&
-            (!trigger.target || trigger.target === "unit"), equipmentId);
+          (payload) => {
+            const killer = gameState._findUnit(unitId);
+            return Boolean(killer) &&
+              (payload.killerId === unitId || payload.sourceId === unitId) &&
+              (!trigger.rank || gameState._findUnit(payload.targetId)?.card?.rank === trigger.rank) &&
+              matchesRelativeSide(trigger.target?.side, killer.owner, payload.owner);
+          }, equipmentId);
         break;
       case "ally_dies":
         this._subscribeEvent(unitId, EVT.UNIT_DESTROYED, targetCardId, transformType, gameState,

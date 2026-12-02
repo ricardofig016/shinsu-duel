@@ -3137,7 +3137,6 @@
       "triggers": [
         {
           "type": "kill",
-          "target": "unit",
           "text": [
             "the bearer kills a unit"
           ]
@@ -4672,7 +4671,6 @@
       "triggers": [
         {
           "type": "kill",
-          "target": "unit",
           "text": [
             "the bearer kills a unit"
           ]

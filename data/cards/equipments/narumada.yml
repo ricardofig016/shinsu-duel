@@ -10,5 +10,4 @@ effects:
     raw: "The [[rule:Bearer]]'s damage-dealing abilities deal +3 damage"
 ignition:
   - type: kill
-    target: unit
     raw: "The [[rule:Bearer]] kills a unit"

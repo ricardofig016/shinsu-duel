@@ -73,6 +73,27 @@ evolve: []
       .rejects.toThrow('A Unit.evolve[0]: expected a structured trigger object with a "type" and "raw"');
   });
 
+  test("compiles a side-filtered kill trigger", async () => {
+    await writeEvolvingUnit(`  - type: kill
+    target: { side: enemy }
+    raw: "When I kill an enemy"
+`);
+
+    const { cards } = await compileCards({ cardsDirectory: tmpDir });
+    expect(cards.find((card) => card.name === "A Unit").evolveInto.triggers).toEqual([
+      { type: "kill", target: { side: "enemy" }, text: ["When I kill an enemy"] },
+    ]);
+  });
+
+  test.each([
+    ["  - type: kill\n    target: unit\n    raw: \"When I kill a unit\"\n", "A Unit.evolve[0].target: expected { side: ally | enemy | any }"],
+    ["  - type: kill\n    target: { side: self }\n    raw: \"When I kill myself\"\n", "A Unit.evolve[0].target: expected { side: ally | enemy | any }"],
+    ["  - type: deploy\n    target: { side: enemy }\n    raw: \"Deploy\"\n", 'A Unit.evolve[0].target: trigger type "deploy" does not accept a target'],
+  ])("rejects an unsupported transformation trigger target", async (yaml, error) => {
+    await writeEvolvingUnit(yaml);
+    await expect(compileCards({ cardsDirectory: tmpDir })).rejects.toThrow(error);
+  });
+
   test("rejects an evolution trigger type outside the catalog", async () => {
     await writeEvolvingUnit(`  - type: banana
     raw: "mystery trigger"

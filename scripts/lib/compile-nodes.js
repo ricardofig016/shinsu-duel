@@ -38,6 +38,18 @@ const CATALOG_NODE_TYPES = new Set([
 const CATALOG_TRIGGER_TYPES = new Set(dslCatalog.triggers);
 const CATALOG_PREDICATE_TYPES = new Set(dslCatalog.predicates);
 const CATALOG_REQUIREMENT_TYPES = new Set(dslCatalog.requirements);
+const SIDE_TARGET_TRIGGER_TYPES = new Set(["kill", "silenced"]);
+
+function validateTriggerTarget(trigger, context) {
+  if (trigger.target === undefined) return;
+  if (!SIDE_TARGET_TRIGGER_TYPES.has(trigger.type)) {
+    throw new Error(`${context}.target: trigger type "${trigger.type}" does not accept a target`);
+  }
+  const target = trigger.target;
+  const valid = target && typeof target === "object" && !Array.isArray(target) &&
+    Object.keys(target).length === 1 && ["ally", "enemy", "any"].includes(target.side);
+  if (!valid) throw new Error(`${context}.target: expected { side: ally | enemy | any }`);
+}
 
 export function normalizeEffectObject(obj, context, linkRegistry = null) {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {
@@ -85,7 +97,7 @@ export function normalizeEffectObject(obj, context, linkRegistry = null) {
   }
 
   // Descriptor/predicate/trigger objects — recurse only when object-valued
-  // (a trigger's `target`/`source` are plain strings, left as-is).
+  // (a trigger's string `source` is left as-is).
   for (const key of NESTED_DESCRIPTOR_KEYS) {
     if (obj[key] !== undefined && typeof obj[key] === "object") {
       normalized[key] = normalizeEffectObject(obj[key], `${context}.${key}`, linkRegistry);
@@ -100,6 +112,9 @@ export function normalizeEffectObject(obj, context, linkRegistry = null) {
     throw new Error(
       `${context}.trigger: unknown trigger type "${trigger.type}" — list it in schemas/dsl-catalog.json and both card schemas`
     );
+  }
+  if (trigger && typeof trigger === "object" && !Array.isArray(trigger)) {
+    validateTriggerTarget(trigger, `${context}.trigger`);
   }
   // `triggers` is the plural form: an effect that fires on more than one event
   // (e.g. a Conduit passive that fires on both round start and activation).
@@ -122,6 +137,7 @@ export function normalizeEffectObject(obj, context, linkRegistry = null) {
           `${context}.triggers[${i}]: unknown trigger type "${t.type}" — list it in schemas/dsl-catalog.json and both card schemas`
         );
       }
+      validateTriggerTarget(t, `${context}.triggers[${i}]`);
       return normalizeEffectObject(t, `${context}.triggers[${i}]`, linkRegistry);
     });
   }
@@ -177,6 +193,7 @@ export function compileTransformationTriggers(entries, cardName, kind, linkRegis
           `${cardName}.${kind}[${index}]: unknown trigger type "${entry.type}" — list it in schemas/dsl-catalog.json and both card schemas`
         );
       }
+      validateTriggerTarget(entry, `${cardName}.${kind}[${index}]`);
       return normalizeEffectObject(entry, `${cardName}.${kind}[${index}]`, linkRegistry);
     });
 }

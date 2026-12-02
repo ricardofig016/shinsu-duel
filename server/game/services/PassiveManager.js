@@ -4,17 +4,7 @@ import ModifierService from "./ModifierService.js";
 import EVT from "../EventCatalog.js";
 import { matchesTriggerSource } from "../utils/triggerSource.js";
 import { meetsDamageThreshold } from "../utils/damageThreshold.js";
-
-/**
- * Whether `otherOwner` satisfies a trigger's side descriptor relative to the
- * passive owner. `ally` = same side, `enemy` = the opposing side, `any` = no
- * constraint. An undefined side means the trigger authored no descriptor.
- */
-function sideMatchesRelative(side, owner, otherOwner) {
-  if (!side || side === "any") return true;
-  if (otherOwner === undefined || otherOwner === null) return false;
-  return side === "ally" ? otherOwner === owner : otherOwner !== owner;
-}
+import { matchesRelativeSide } from "../utils/triggerSide.js";
 
 /**
  * Registers compiled, event-driven passives for a unit while it is on field.
@@ -299,8 +289,8 @@ export default class PassiveManager {
       // acting player matches the authored `source` side. An unattributed
       // silence matches neither ally nor enemy sources.
       const silencedUnit = gameState._findUnit(payload?.targetId);
-      if (!sideMatchesRelative(trigger.targetSide, unit.owner, silencedUnit?.owner)) return false;
-      if (!sideMatchesRelative(trigger.sourceSide, unit.owner, payload?.sourceOwner)) return false;
+      if (!matchesRelativeSide(trigger.targetSide, unit.owner, silencedUnit?.owner)) return false;
+      if (!matchesRelativeSide(trigger.sourceSide, unit.owner, payload?.sourceOwner)) return false;
     }
     if (trigger.type === "quick_ability_used" && payload?.quick !== true) return false;
     if (trigger.type === "summon") {

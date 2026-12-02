@@ -75,8 +75,29 @@ describe("TriggerManager trigger subscriptions", () => {
     expect(LifecycleEngine.transformUnit).not.toHaveBeenCalled();
   });
 
-  test("kill trigger keeps ignition equipment ownership for unit targets", () => {
-    manager.registerTransformation("Unit#1", [{ type: "kill", target: "unit" }], 50, "ignition", gameState, "Equipment#1");
+  test.each([
+    ["enemy", "Bob", true],
+    ["enemy", "Alice", false],
+    ["ally", "Alice", true],
+    ["ally", "Bob", false],
+    ["any", "Alice", true],
+    ["any", "Bob", true],
+  ])("kill trigger with %s target and %s victim fires: %s", (side, owner, fires) => {
+    register([{ type: "kill", target: { side } }]);
+    bus.emit(EVT.UNIT_KILLED, { killerId: "Unit#1", sourceId: "Unit#1", targetId: "Target", owner });
+    expect(LifecycleEngine.transformUnit).toHaveBeenCalledTimes(fires ? 1 : 0);
+  });
+
+  test("kill side filter rejects an unattributed victim and a missing killer", () => {
+    register([{ type: "kill", target: { side: "enemy" } }]);
+    bus.emit(EVT.UNIT_KILLED, { killerId: "Unit#1", sourceId: "Unit#1", targetId: "Target" });
+    gameState._findUnit = () => null;
+    bus.emit(EVT.UNIT_KILLED, { killerId: "Unit#1", sourceId: "Unit#1", targetId: "Target", owner: "Bob" });
+    expect(LifecycleEngine.transformUnit).not.toHaveBeenCalled();
+  });
+
+  test("kill trigger keeps ignition equipment ownership", () => {
+    manager.registerTransformation("Unit#1", [{ type: "kill" }], 50, "ignition", gameState, "Equipment#1");
     bus.emit(EVT.UNIT_KILLED, { killerId: "Other", sourceId: "Other", targetId: "Target" });
     expect(LifecycleEngine.transformEquipment).not.toHaveBeenCalled();
 

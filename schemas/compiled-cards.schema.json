@@ -133,7 +133,7 @@
         "text": { "$ref": "#/definitions/displaySegments" },
         "cardName": { "type": "string", "minLength": 1 },
         "cardNames": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-        "target": { "$ref": "#/definitions/triggerTarget" },
+        "target": { "$ref": "#/definitions/triggerSide" },
         "rank": { "type": "string", "minLength": 1 },
         "source": { "$ref": "#/definitions/triggerTarget" },
         "item": { "type": "string", "minLength": 1 },
@@ -141,6 +141,14 @@
         "cardType": { "enum": ["unit", "skill", "equipment"] },
         "count": { "type": "integer", "minimum": 1 },
         "amount": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "triggerSide": {
+      "type": "object",
+      "required": ["side"],
+      "properties": {
+        "side": { "enum": ["ally", "enemy", "any"] }
       },
       "additionalProperties": false
     },
