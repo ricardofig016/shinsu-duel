@@ -326,11 +326,21 @@ describe("render order", () => {
     // Markup is laid out unstyled until its <link> loads, and renderers measure
     // geometry: the overlay once read a full-width unstyled slot as its card
     // width and opened every row off center.
-    const stylesheets = source.indexOf("await awaitStylesheets(container)");
+    const stylesheets = source.indexOf("componentSheets.ensure(href, media)");
     const render = source.indexOf("components[component].load(container, data)");
     expect(stylesheets).toBeGreaterThan(-1);
     expect(render).toBeGreaterThan(-1);
     expect(stylesheets).toBeLessThan(render);
+  });
+
+  test("a component's sheet is the page's, never an instance's", () => {
+    // A fresh overlay once took its styles from the link inside the overlay that
+    // was still closing; when that one was removed, the new row measured its
+    // unstyled, full-width slot and opened at the screen's left edge. The links
+    // are stripped from the markup and applied once in the head instead.
+    expect(source).toMatch(/html: markup\.replace\(STYLESHEET_LINK, ""\)/);
+    expect(source).toMatch(/container\.innerHTML = html;/);
+    expect(source).not.toMatch(/document\.styleSheets/);
   });
 
   test("a link tooltip lives until it hides, so Shift can pin it", () => {

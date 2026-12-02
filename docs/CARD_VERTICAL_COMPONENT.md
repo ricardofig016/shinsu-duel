@@ -15,8 +15,12 @@ loadComponent(container, "card-vertical", { card, unit, isSmall, onAbilityClick 
 
 The container must be attached to the document, and the renderer runs only
 after the component's own stylesheet is applied: the renderer fits fonts and
-measures geometry, and freshly inserted markup is laid out unstyled until its
-`<link>` loads.
+measures geometry, and markup laid out before its sheet applies is unstyled.
+`loadComponent` strips each component's `<link>` from its markup and applies
+the sheet once per page in the document head (`public/utils/component-sheets.js`),
+where it stays. A sheet linked inside an instance would leave with that instance,
+and a card detail overlay reopened during the previous one's close once measured
+its slot unstyled and opened at the screen's left edge.
 
 - Pass either `card` (a `buildCardViewModel` view) or `unit` (a
   `buildUnitViewModel` view), never both; a missing view or a null `cardId`

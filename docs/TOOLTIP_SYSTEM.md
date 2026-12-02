@@ -104,10 +104,10 @@ subtree cannot take a body-mounted tooltip with it. A tooltip is dropped once it
 has loaded and its hover target has left the document, and those two conditions
 are both load-bearing:
 
-- a tooltip that is still loading is never removed, because its renderer waits
-  on its own stylesheet and removing the element aborts that load, which leaves
-  the caller that mounted it waiting forever. A target that leaves while its
-  tooltip is loading is therefore dropped when that load settles;
+- a tooltip that is still loading is never removed, because its renderer is
+  still running against the element and would finish on a detached one. A
+  target that leaves while its tooltip is loading is therefore dropped when that
+  load settles;
 - a target that has never been in the document has not left it, because callers
   build an element and then append it. A dropped tooltip is rebuilt on the
   target's next hover, so a target a host detaches and re-attaches keeps it.

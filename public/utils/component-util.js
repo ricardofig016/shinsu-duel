@@ -5,6 +5,7 @@ import loadCardVertical from "/components/card-vertical/script.js";
 import loadCardDetailOverlay from "/components/card-detail-overlay/script.js";
 import { staleTooltips } from "/utils/tooltip-lifetime.js";
 import { lazyTooltip } from "/utils/tooltip-lazy.js";
+import { createSheetRegistry } from "/utils/component-sheets.js";
 
 const components = {
   navbar: { load: loadNavbar },
@@ -14,60 +15,22 @@ const components = {
   "card-detail-overlay": { load: loadCardDetailOverlay },
 };
 
-/**
- * Whether the document already applies a sheet for this link. A duplicate link
- * to a sheet that is already applied contributes the same rules, so the markup
- * is styled correctly from the moment it is inserted and waiting for that
- * link's own load would only add a task round-trip per component instance. The
- * overlay mounts about ten tooltips per card, which made a ten-card row wait on
- * a hundred of those before its opening animation could start.
- *
- * The answer is cached per link, because a component instance re-links the same
- * sheet: asking meant walking every sheet the document holds, and a ten-card row
- * asked about a hundred times.
- */
-let appliedSheets = null;
+const componentSheets = createSheetRegistry(document);
 
-const keyOf = (href, media) => `${href}|${media ?? ""}`;
-
-const scanAppliedSheets = () => {
-  const keys = new Set();
-  for (const sheet of document.styleSheets) {
-    if (!sheet.disabled) keys.add(keyOf(sheet.href, sheet.media?.mediaText));
-  }
-  return keys;
-};
-
-const sheetAlreadyApplied = (link) => {
-  if (!appliedSheets) appliedSheets = scanAppliedSheets();
-  const key = keyOf(link.href, link.media);
-  if (appliedSheets.has(key)) return true;
-  // a sheet that arrived since the cache was built is the only thing that can
-  // change the answer, so a miss rescans once rather than reporting stale
-  appliedSheets = scanAppliedSheets();
-  return appliedSheets.has(key);
-};
+const STYLESHEET_LINK = /<link\b[^>]*\brel=["']stylesheet["'][^>]*>/gi;
+const attributeOf = (tag, name) => tag.match(new RegExp(`\\b${name}=["']([^"']*)["']`, "i"))?.[1] ?? "";
 
 /**
- * Resolve once every stylesheet the markup just inserted links is applied.
- * `link.sheet` is set as soon as the browser has the sheet's CSSOM, which is
- * when its rules start affecting layout; a sheet still in flight reports null
- * and resolves through its own load or error event. A detached container never
- * starts the fetch, so it resolves instead of blocking the renderer.
+ * Split a component's markup into its content and the stylesheets it links.
+ * The links are applied through the page's sheet registry instead of travelling
+ * with each instance (see `component-sheets.js`).
  */
-const awaitStylesheets = async (container) => {
-  const links = [...container.querySelectorAll('link[rel="stylesheet"]')];
-  if (!container.isConnected) return;
-  await Promise.all(
-    links.map(
-      (link) =>
-        new Promise((resolve) => {
-          if (link.sheet || sheetAlreadyApplied(link)) return resolve();
-          link.addEventListener("load", resolve, { once: true });
-          link.addEventListener("error", resolve, { once: true });
-        })
-    )
-  );
+const splitMarkup = (markup) => {
+  const sheets = [...markup.matchAll(STYLESHEET_LINK)].map(([tag]) => ({
+    href: attributeOf(tag, "href"),
+    media: attributeOf(tag, "media"),
+  }));
+  return { html: markup.replace(STYLESHEET_LINK, ""), sheets };
 };
 
 /**
@@ -82,6 +45,7 @@ const componentMarkup = (component) => {
       if (!response.ok) throw new Error(`/components/${component}/index.html responded ${response.status}`);
       return response.text();
     })
+    .then(splitMarkup)
     .catch((error) => {
       entry.html = null;
       throw error;
@@ -95,17 +59,18 @@ const componentMarkup = (component) => {
  * their layout while rendering (font fitting, overflow checks) need real
  * geometry, and a detached container measures as zero in every direction.
  *
- * The renderer waits for the component's own stylesheet. Markup arrives with
- * its `<link>`, and freshly inserted markup is laid out unstyled until that
- * sheet loads, so a renderer that measures geometry would measure the wrong
- * tree: the card detail overlay read a full-width unstyled slot as its card
- * width and opened its rows off center.
+ * The renderer waits for the component's own stylesheets, which the page's
+ * sheet registry applies once and keeps. Markup laid out before its sheet
+ * applies is unstyled, so a renderer that measures geometry would measure the
+ * wrong tree: the card detail overlay read a full-width unstyled slot as its
+ * card width and opened its rows off center.
  */
 export const loadComponent = async (container, component, data = null) => {
   if (!components[component] || !container) console.error("Invalid component or container");
 
-  container.innerHTML = await componentMarkup(component);
-  await awaitStylesheets(container);
+  const { html, sheets } = await componentMarkup(component);
+  await Promise.all(sheets.map(({ href, media }) => componentSheets.ensure(href, media)));
+  container.innerHTML = html;
   await components[component].load(container, data);
 };
 
