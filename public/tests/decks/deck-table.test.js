@@ -135,19 +135,32 @@ describe("deckFanTransforms", () => {
 
     expect(transforms.map((t) => t.zIndex)).toEqual([1, 2, 3]);
     expect(transforms[1]).toEqual({
-      transform: "translateX(calc(-50% + 0rem)) rotate(0deg) scale(0.73)",
+      transform: "translate(calc(-50% + 0rem), calc(-50% + 0rem)) scale(0.73) translateY(65%) rotate(0deg) translateY(-65%)",
       zIndex: 2,
     });
-    expect(transforms[2].transform).toContain("rotate(14deg) scale(0.73)");
+    expect(transforms[2].transform).toContain("rotate(14deg)");
     expect(transforms[0].transform).toContain("rotate(-14deg)");
+  });
+
+  test("centers the middle card vertically: its pivot turns cancel out", () => {
+    const middle = deckFanTransforms(3)[1].transform;
+    expect(middle.startsWith("translate(calc(-50% + 0rem), calc(-50% + 0rem)) scale(0.73)")).toBe(true);
+    expect(middle).toContain("translateY(65%) rotate(0deg) translateY(-65%)");
   });
 
   test("centers a single card and emits nothing for an empty fan", () => {
     expect(deckFanTransforms(1)[0]).toEqual({
-      transform: "translateX(calc(-50% + 0rem)) rotate(0deg) scale(0.73)",
+      transform: "translate(calc(-50% + 0rem), calc(-50% + 0rem)) scale(0.73) translateY(65%) rotate(0deg) translateY(-65%)",
       zIndex: 1,
     });
     expect(deckFanTransforms(0)).toEqual([]);
+  });
+
+  test("drops the outer cards below the center card", () => {
+    const transforms = deckFanTransforms(3);
+    expect(transforms[0].transform).toContain("calc(-50% + 0.6rem))");
+    expect(transforms[2].transform).toContain("calc(-50% + 0.6rem))");
+    expect(deckFanTransforms(3, { dropRem: 1 })[2].transform).toContain("calc(-50% + 1rem))");
   });
 
   test("honors the spread option", () => {

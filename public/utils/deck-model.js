@@ -305,18 +305,27 @@ export const DECK_SORT_KEYS = [
 
 /**
  * The fan transforms for `count` cards: even angular spread around the center,
- * the last card (the most expensive) frontmost. The caller applies each result
- * as the wrapper's inline `transform` and `zIndex`.
+ * the last card (the most expensive) frontmost, each card set `dropRem` lower
+ * per step away from the center. The caller applies each result
+ * as the wrapper's inline `transform` and `zIndex` on a card whose top-left sits
+ * at the cell's center.
+ *
+ * The transform centers the card on that point and scales it there, so the
+ * center card is centered in its row; each card then turns about a pivot
+ * `pivotPercent` of its own height below its center, which is what fans them.
  * @param {number} count
- * @param {{ spreadRem?: number, angleDeg?: number, scale?: number }} [options]
+ * @param {{ spreadRem?: number, angleDeg?: number, scale?: number, pivotPercent?: number, dropRem?: number }} [options]
  * @returns {{ transform: string, zIndex: number }[]}
  */
-export function deckFanTransforms(count, { spreadRem = 2.2, angleDeg = 14, scale = 0.73 } = {}) {
+export function deckFanTransforms(count, { spreadRem = 2.2, angleDeg = 14, scale = 0.73, pivotPercent = 65, dropRem = 0.3 } = {}) {
   return Array.from({ length: count }, (_, index) => {
     const offset = (index - (count - 1) / 2) * spreadRem;
     const angle = (index - (count - 1) / 2) * angleDeg;
+    const drop = Math.abs(index - (count - 1) / 2) * dropRem;
     return {
-      transform: `translateX(calc(-50% + ${offset}rem)) rotate(${angle}deg) scale(${scale})`,
+      transform:
+        `translate(calc(-50% + ${offset}rem), calc(-50% + ${drop}rem)) scale(${scale}) ` +
+        `translateY(${pivotPercent}%) rotate(${angle}deg) translateY(-${pivotPercent}%)`,
       zIndex: index + 1,
     };
   });
