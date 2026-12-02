@@ -1,20 +1,9 @@
 type: skill
 name: Baang
 cost: 0
-requirements:
 effects:
-  - type: conditional
-    if:
-      type: has_unit
-      target:
-        side: ally
-        position: wave controller
-    then:
-      type: deal_damage
-      amount: 2
-      target: { side: enemy }
-    otherwise:
-      type: deal_damage
-      amount: 1
-      target: { side: enemy }
-    raw: "If you have an ally [[position:Wave Controller]], deal 2 to an enemy, otherwise deal 1"
+  - type: deal_damage
+    amount: 2
+    per_unit: { side: ally, position: wave controller }
+    target: { side: enemy }
+    raw: "Deal 2 to an enemy for each ally [[position:Wave Controller]]"

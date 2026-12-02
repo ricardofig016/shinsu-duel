@@ -214,7 +214,7 @@ Card-level keywords (Quick, Free) that apply to the whole card — not to a sing
 
 | `type`               | Fields                                     | Meaning                                                                                                                                                                                       |
 | -------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deal_damage`        | `amount`, `target`                         | Deal `amount` damage.                                                                                                                                                                         |
+| `deal_damage`        | `amount`, `target`, `per_unit?`             | Deal `amount` damage.                                                                                                                                                                         |
 | `heal`               | `amount`, `target`                         | Heal `amount` HP.                                                                                                                                                                             |
 | `activate`           | `amount?`, `target`                        | Emit the Activation event for `target` `amount` times (default 1), re-firing that unit's `activation`-triggered passives and transformations.                                                  |
 | `give_condition`     | `condition`, `amount?`, `target`           | Apply a condition (optionally stacked).                                                                                                                                                       |
@@ -229,6 +229,8 @@ Card-level keywords (Quick, Free) that apply to the whole card — not to a sing
 | `copy_ability`       | `source`                                   | Use a copy of an enemy `source`'s ability.                                                                                                                                                    |
 | `peek_hand`          | `owner`, `card?`, `mode?`, `amount?`       | Reveal cards in `owner`'s hand (observer-only). `card` filters eligible cards; `mode` (`all` \| `random` \| `choose`) + `amount` select how many; a bare peek reveals one seeded-random card. |
 | `play_jeonsul_baang` | `trigger?`                                 | Play a random Jeonsul Baang on a random ally.                                                                                                                                                 |
+
+`deal_damage` with `per_unit` multiplies its positive `amount` by the number of living board units that match the filter when the damage effect starts, before target selection. `per_unit` uses the same side and filters as `has_unit.target`, ignoring offensive targeting rules. Zero matches skip the effect without asking for a target. Otherwise the total is applied as one hit per selected target.
 
 `grant_affiliation` (`target`, `source`) grants `target` an affiliation taken from `source` (a `source` descriptor with `random: true` picks a random source unit).
 

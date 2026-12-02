@@ -895,36 +895,22 @@
     "deckConstraints": [],
     "effects": [
       {
-        "type": "conditional",
-        "if": {
-          "type": "has_unit",
-          "target": {
-            "side": "ally",
-            "position": "wave-controller"
-          }
+        "type": "deal_damage",
+        "amount": 2,
+        "per_unit": {
+          "side": "ally",
+          "position": "wave-controller"
         },
-        "then": {
-          "type": "deal_damage",
-          "amount": 2,
-          "target": {
-            "side": "enemy"
-          }
-        },
-        "otherwise": {
-          "type": "deal_damage",
-          "amount": 1,
-          "target": {
-            "side": "enemy"
-          }
+        "target": {
+          "side": "enemy"
         },
         "text": [
-          "If you have an ally ",
+          "Deal 2 to an enemy for each ally ",
           {
             "type": "position",
             "ref": "wave-controller",
             "text": "Wave Controller"
-          },
-          ", deal 2 to an enemy, otherwise deal 1"
+          }
         ]
       }
     ],

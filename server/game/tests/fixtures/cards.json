@@ -2934,7 +2934,7 @@
     "slug": "test_grant_ability_equip",
     "relatedCards": [
       {
-        "cardId": 10088,
+        "cardId": 10089,
         "kind": "mentions",
         "peerCardId": 10046,
         "tier": "secondary"
@@ -3855,14 +3855,14 @@
     "slug": "test_lightning_baang",
     "relatedCards": [
       {
-        "cardId": 10095,
+        "cardId": 10096,
         "kind": "same-series-as",
         "peerCardId": 10064,
         "tier": "secondary",
         "seriesCode": "jeonsul-baang"
       },
       {
-        "cardId": 10106,
+        "cardId": 10107,
         "kind": "same-series-as",
         "peerCardId": 10064,
         "tier": "secondary",
@@ -4769,6 +4769,35 @@
   },
   "10087": {
     "cardId": 10087,
+    "type": "skill",
+    "name": "Test Scaling Damage",
+    "cost": 0,
+    "deckConstraints": [],
+    "effects": [
+      {
+        "type": "deal_damage",
+        "amount": 2,
+        "per_unit": {
+          "side": "ally",
+          "position": "wave-controller"
+        },
+        "target": {
+          "side": "enemy"
+        },
+        "text": [
+          "Deal 2 to an enemy for each ally ",
+          {
+            "type": "position",
+            "ref": "wave-controller",
+            "text": "Wave Controller"
+          }
+        ]
+      }
+    ],
+    "slug": "test_scaling_damage"
+  },
+  "10088": {
+    "cardId": 10088,
     "type": "unit",
     "name": "Test Scout",
     "cost": 1,
@@ -4810,8 +4839,8 @@
     "passives": [],
     "slug": "test_scout"
   },
-  "10088": {
-    "cardId": 10088,
+  "10089": {
+    "cardId": 10089,
     "type": "unit",
     "name": "Test Scout Ranker",
     "cost": 3,
@@ -4865,13 +4894,13 @@
       {
         "cardId": 10046,
         "kind": "mentioned-in",
-        "peerCardId": 10088,
+        "peerCardId": 10089,
         "tier": "primary"
       }
     ]
   },
-  "10089": {
-    "cardId": 10089,
+  "10090": {
+    "cardId": 10090,
     "type": "unit",
     "name": "Test Shinheuh",
     "cost": 3,
@@ -4898,8 +4927,8 @@
     "passives": [],
     "slug": "test_shinheuh"
   },
-  "10090": {
-    "cardId": 10090,
+  "10091": {
+    "cardId": 10091,
     "type": "skill",
     "name": "Test Silence Skill",
     "cost": 0,
@@ -4917,8 +4946,8 @@
     ],
     "slug": "test_silence_skill"
   },
-  "10091": {
-    "cardId": 10091,
+  "10092": {
+    "cardId": 10092,
     "type": "unit",
     "name": "Test Skill Evo Unit",
     "cost": 1,
@@ -4959,26 +4988,26 @@
           ]
         }
       ],
-      "cardId": 10092
+      "cardId": 10093
     },
     "slug": "test_skill_evo_unit",
     "relatedCards": [
-      {
-        "cardId": 10092,
-        "kind": "evolves-from",
-        "peerCardId": 10091,
-        "tier": "primary"
-      },
       {
         "cardId": 10093,
         "kind": "evolves-from",
         "peerCardId": 10092,
         "tier": "primary"
+      },
+      {
+        "cardId": 10094,
+        "kind": "evolves-from",
+        "peerCardId": 10093,
+        "tier": "primary"
       }
     ]
   },
-  "10092": {
-    "cardId": 10092,
+  "10093": {
+    "cardId": 10093,
     "type": "unit",
     "name": "Test Skill Evo Unit II",
     "cost": 1,
@@ -5019,27 +5048,27 @@
           ]
         }
       ],
-      "cardId": 10093
+      "cardId": 10094
     },
-    "evolvedFrom": 10091,
+    "evolvedFrom": 10092,
     "slug": "test_skill_evo_unit_ii",
     "relatedCards": [
       {
-        "cardId": 10093,
+        "cardId": 10094,
         "kind": "evolves-from",
-        "peerCardId": 10092,
+        "peerCardId": 10093,
         "tier": "primary"
       },
       {
-        "cardId": 10091,
+        "cardId": 10092,
         "kind": "evolves-into",
-        "peerCardId": 10092,
+        "peerCardId": 10093,
         "tier": "secondary"
       }
     ]
   },
-  "10093": {
-    "cardId": 10093,
+  "10094": {
+    "cardId": 10094,
     "type": "unit",
     "name": "Test Skill Evo Unit III",
     "cost": 1,
@@ -5055,25 +5084,25 @@
     "affiliations": [],
     "abilities": [],
     "passives": [],
-    "evolvedFrom": 10092,
+    "evolvedFrom": 10093,
     "slug": "test_skill_evo_unit_iii",
     "relatedCards": [
+      {
+        "cardId": 10093,
+        "kind": "evolves-into",
+        "peerCardId": 10094,
+        "tier": "secondary"
+      },
       {
         "cardId": 10092,
         "kind": "evolves-into",
         "peerCardId": 10093,
         "tier": "secondary"
-      },
-      {
-        "cardId": 10091,
-        "kind": "evolves-into",
-        "peerCardId": 10092,
-        "tier": "secondary"
       }
     ]
   },
-  "10094": {
-    "cardId": 10094,
+  "10095": {
+    "cardId": 10095,
     "type": "unit",
     "name": "Test Spear Bearer",
     "cost": 2,
@@ -5111,8 +5140,8 @@
     "passives": [],
     "slug": "test_spear_bearer"
   },
-  "10095": {
-    "cardId": 10095,
+  "10096": {
+    "cardId": 10096,
     "type": "skill",
     "name": "Test Static Baang",
     "series": "jeonsul-baang",
@@ -5136,21 +5165,21 @@
       {
         "cardId": 10064,
         "kind": "same-series-as",
-        "peerCardId": 10095,
+        "peerCardId": 10096,
         "tier": "secondary",
         "seriesCode": "jeonsul-baang"
       },
       {
-        "cardId": 10106,
+        "cardId": 10107,
         "kind": "same-series-as",
-        "peerCardId": 10095,
+        "peerCardId": 10096,
         "tier": "secondary",
         "seriesCode": "jeonsul-baang"
       }
     ]
   },
-  "10096": {
-    "cardId": 10096,
+  "10097": {
+    "cardId": 10097,
     "type": "unit",
     "name": "Test Stone Doll",
     "cost": 0,
@@ -5203,8 +5232,8 @@
     ],
     "slug": "test_stone_doll"
   },
-  "10097": {
-    "cardId": 10097,
+  "10098": {
+    "cardId": 10098,
     "type": "unit",
     "name": "Test Switch Position Unit",
     "cost": 6,
@@ -5254,8 +5283,8 @@
     "passives": [],
     "slug": "test_switch_position_unit"
   },
-  "10098": {
-    "cardId": 10098,
+  "10099": {
+    "cardId": 10099,
     "type": "skill",
     "name": "Test Target Ally Skill",
     "cost": 1,
@@ -5284,8 +5313,8 @@
     ],
     "slug": "test_target_ally_skill"
   },
-  "10099": {
-    "cardId": 10099,
+  "10100": {
+    "cardId": 10100,
     "type": "equipment",
     "name": "Test Thorn",
     "cost": 0,
@@ -5346,33 +5375,33 @@
     "slug": "test_thorn",
     "relatedCards": [
       {
-        "cardId": 10100,
-        "kind": "mentions",
-        "peerCardId": 10099,
-        "tier": "secondary"
-      },
-      {
         "cardId": 10101,
         "kind": "mentions",
-        "peerCardId": 10099,
+        "peerCardId": 10100,
         "tier": "secondary"
       },
       {
         "cardId": 10102,
         "kind": "mentions",
-        "peerCardId": 10099,
+        "peerCardId": 10100,
         "tier": "secondary"
       },
       {
         "cardId": 10103,
         "kind": "mentions",
-        "peerCardId": 10099,
+        "peerCardId": 10100,
+        "tier": "secondary"
+      },
+      {
+        "cardId": 10104,
+        "kind": "mentions",
+        "peerCardId": 10100,
         "tier": "secondary"
       }
     ]
   },
-  "10100": {
-    "cardId": 10100,
+  "10101": {
+    "cardId": 10101,
     "type": "equipment",
     "name": "Test Thorn Fragment I",
     "series": "thorn-fragment",
@@ -5435,36 +5464,36 @@
     "slug": "test_thorn_fragment_i",
     "relatedCards": [
       {
-        "cardId": 10099,
+        "cardId": 10100,
         "kind": "mentioned-in",
-        "peerCardId": 10100,
+        "peerCardId": 10101,
         "tier": "primary"
-      },
-      {
-        "cardId": 10101,
-        "kind": "series-mentioned",
-        "peerCardId": 10100,
-        "tier": "primary",
-        "seriesCode": "thorn-fragment"
       },
       {
         "cardId": 10102,
         "kind": "series-mentioned",
-        "peerCardId": 10100,
+        "peerCardId": 10101,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       },
       {
         "cardId": 10103,
         "kind": "series-mentioned",
-        "peerCardId": 10100,
+        "peerCardId": 10101,
+        "tier": "primary",
+        "seriesCode": "thorn-fragment"
+      },
+      {
+        "cardId": 10104,
+        "kind": "series-mentioned",
+        "peerCardId": 10101,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       }
     ]
   },
-  "10101": {
-    "cardId": 10101,
+  "10102": {
+    "cardId": 10102,
     "type": "equipment",
     "name": "Test Thorn Fragment II",
     "series": "thorn-fragment",
@@ -5527,36 +5556,36 @@
     "slug": "test_thorn_fragment_ii",
     "relatedCards": [
       {
-        "cardId": 10099,
+        "cardId": 10100,
         "kind": "mentioned-in",
-        "peerCardId": 10101,
+        "peerCardId": 10102,
         "tier": "primary"
       },
       {
-        "cardId": 10100,
+        "cardId": 10101,
         "kind": "series-mentioned",
-        "peerCardId": 10101,
-        "tier": "primary",
-        "seriesCode": "thorn-fragment"
-      },
-      {
-        "cardId": 10102,
-        "kind": "series-mentioned",
-        "peerCardId": 10101,
+        "peerCardId": 10102,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       },
       {
         "cardId": 10103,
         "kind": "series-mentioned",
-        "peerCardId": 10101,
+        "peerCardId": 10102,
+        "tier": "primary",
+        "seriesCode": "thorn-fragment"
+      },
+      {
+        "cardId": 10104,
+        "kind": "series-mentioned",
+        "peerCardId": 10102,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       }
     ]
   },
-  "10102": {
-    "cardId": 10102,
+  "10103": {
+    "cardId": 10103,
     "type": "equipment",
     "name": "Test Thorn Fragment III",
     "series": "thorn-fragment",
@@ -5619,36 +5648,36 @@
     "slug": "test_thorn_fragment_iii",
     "relatedCards": [
       {
-        "cardId": 10099,
-        "kind": "mentioned-in",
-        "peerCardId": 10102,
-        "tier": "primary"
-      },
-      {
         "cardId": 10100,
-        "kind": "series-mentioned",
-        "peerCardId": 10102,
-        "tier": "primary",
-        "seriesCode": "thorn-fragment"
+        "kind": "mentioned-in",
+        "peerCardId": 10103,
+        "tier": "primary"
       },
       {
         "cardId": 10101,
         "kind": "series-mentioned",
-        "peerCardId": 10102,
+        "peerCardId": 10103,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       },
       {
-        "cardId": 10103,
+        "cardId": 10102,
         "kind": "series-mentioned",
-        "peerCardId": 10102,
+        "peerCardId": 10103,
+        "tier": "primary",
+        "seriesCode": "thorn-fragment"
+      },
+      {
+        "cardId": 10104,
+        "kind": "series-mentioned",
+        "peerCardId": 10103,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       }
     ]
   },
-  "10103": {
-    "cardId": 10103,
+  "10104": {
+    "cardId": 10104,
     "type": "equipment",
     "name": "Test Thorn Fragment IV",
     "series": "thorn-fragment",
@@ -5711,36 +5740,36 @@
     "slug": "test_thorn_fragment_iv",
     "relatedCards": [
       {
-        "cardId": 10099,
-        "kind": "mentioned-in",
-        "peerCardId": 10103,
-        "tier": "primary"
-      },
-      {
         "cardId": 10100,
-        "kind": "series-mentioned",
-        "peerCardId": 10103,
-        "tier": "primary",
-        "seriesCode": "thorn-fragment"
+        "kind": "mentioned-in",
+        "peerCardId": 10104,
+        "tier": "primary"
       },
       {
         "cardId": 10101,
         "kind": "series-mentioned",
-        "peerCardId": 10103,
+        "peerCardId": 10104,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       },
       {
         "cardId": 10102,
         "kind": "series-mentioned",
-        "peerCardId": 10103,
+        "peerCardId": 10104,
+        "tier": "primary",
+        "seriesCode": "thorn-fragment"
+      },
+      {
+        "cardId": 10103,
+        "kind": "series-mentioned",
+        "peerCardId": 10104,
         "tier": "primary",
         "seriesCode": "thorn-fragment"
       }
     ]
   },
-  "10104": {
-    "cardId": 10104,
+  "10105": {
+    "cardId": 10105,
     "type": "equipment",
     "name": "Test Threshold Igniter",
     "cost": 2,
@@ -5768,20 +5797,20 @@
           ]
         }
       ],
-      "cardId": 10105
+      "cardId": 10106
     },
     "slug": "test_threshold_igniter",
     "relatedCards": [
       {
-        "cardId": 10105,
+        "cardId": 10106,
         "kind": "ignited-from",
-        "peerCardId": 10104,
+        "peerCardId": 10105,
         "tier": "primary"
       }
     ]
   },
-  "10105": {
-    "cardId": 10105,
+  "10106": {
+    "cardId": 10106,
     "type": "equipment",
     "name": "Test Threshold Igniter - Ignited",
     "cost": 2,
@@ -5799,19 +5828,19 @@
         ]
       }
     ],
-    "ignitedFrom": 10104,
+    "ignitedFrom": 10105,
     "slug": "test_threshold_igniter_ignited",
     "relatedCards": [
       {
-        "cardId": 10104,
+        "cardId": 10105,
         "kind": "ignites-into",
-        "peerCardId": 10105,
+        "peerCardId": 10106,
         "tier": "secondary"
       }
     ]
   },
-  "10106": {
-    "cardId": 10106,
+  "10107": {
+    "cardId": 10107,
     "type": "skill",
     "name": "Test Thunder Baang",
     "series": "jeonsul-baang",
@@ -5835,21 +5864,21 @@
       {
         "cardId": 10064,
         "kind": "same-series-as",
-        "peerCardId": 10106,
+        "peerCardId": 10107,
         "tier": "secondary",
         "seriesCode": "jeonsul-baang"
       },
       {
-        "cardId": 10095,
+        "cardId": 10096,
         "kind": "same-series-as",
-        "peerCardId": 10106,
+        "peerCardId": 10107,
         "tier": "secondary",
         "seriesCode": "jeonsul-baang"
       }
     ]
   },
-  "10107": {
-    "cardId": 10107,
+  "10108": {
+    "cardId": 10108,
     "type": "unit",
     "name": "Test Trait Dummy",
     "cost": 1,
@@ -5875,8 +5904,8 @@
     "passives": [],
     "slug": "test_trait_dummy"
   },
-  "10108": {
-    "cardId": 10108,
+  "10109": {
+    "cardId": 10109,
     "type": "unit",
     "name": "Test Trait Thief",
     "cost": 5,
@@ -5921,8 +5950,8 @@
     ],
     "slug": "test_trait_thief"
   },
-  "10109": {
-    "cardId": 10109,
+  "10110": {
+    "cardId": 10110,
     "type": "unit",
     "name": "Test Trait Unit",
     "cost": 1,
@@ -6007,8 +6036,8 @@
     "passives": [],
     "slug": "test_trait_unit"
   },
-  "10110": {
-    "cardId": 10110,
+  "10111": {
+    "cardId": 10111,
     "type": "skill",
     "name": "Test Unreachable Skill",
     "cost": 4,
@@ -6043,8 +6072,8 @@
     ],
     "slug": "test_unreachable_skill"
   },
-  "10111": {
-    "cardId": 10111,
+  "10112": {
+    "cardId": 10112,
     "type": "unit",
     "name": "Test Water Stadium",
     "cost": 2,
@@ -6067,8 +6096,8 @@
     "passives": [],
     "slug": "test_water_stadium"
   },
-  "10112": {
-    "cardId": 10112,
+  "10113": {
+    "cardId": 10113,
     "type": "unit",
     "name": "Test Water Stadium Two",
     "cost": 2,
@@ -6091,8 +6120,8 @@
     "passives": [],
     "slug": "test_water_stadium_two"
   },
-  "10113": {
-    "cardId": 10113,
+  "10114": {
+    "cardId": 10114,
     "type": "unit",
     "name": "Test Yeo Goseng",
     "cost": 1,

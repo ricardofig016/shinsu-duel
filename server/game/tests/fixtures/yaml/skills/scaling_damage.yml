@@ -1,0 +1,9 @@
+type: skill
+name: Test Scaling Damage
+cost: 0
+effects:
+  - type: deal_damage
+    amount: 2
+    per_unit: { side: ally, position: wave controller }
+    target: { side: enemy }
+    raw: "Deal 2 to an enemy for each ally [[position:Wave Controller]]"

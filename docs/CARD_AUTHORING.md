@@ -50,7 +50,7 @@ Structural patterns live in the existing cards — read the closest match before
 | Deck constraint (`generated_by`)             | `data/cards/skills/incinerate_iv.yml`                                                                                                    |
 | Deck constraint (`unreachable`)              | `data/cards/equipments/narumada_ignited.yml`                                                                                             |
 | Structured triggers / modifiers              | `data/cards/units/standard/karaka_ii.yml`, `data/cards/units/landmark/wooden_horse.yml`, `data/cards/units/standard/evan_edrok.yml`      |
-| Compound chains (`sequence` / `conditional`) | `data/cards/units/standard/ja_wangnan.yml`, `data/cards/skills/baang.yml`                                                                |
+| Compound chains (`sequence` / `conditional`) | `data/cards/units/standard/ja_wangnan.yml`                                                                |
 
 ---
 

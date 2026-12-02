@@ -1,3 +1,4 @@
+import Ajv from "ajv";
 import dslCatalog from "../../../../schemas/dsl-catalog.json" with { type: "json" };
 import sourceSchema from "../../../../schemas/card.schema.json" with { type: "json" };
 import compiledSchema from "../../../../schemas/compiled-cards.schema.json" with { type: "json" };
@@ -202,5 +203,22 @@ describe("DSL catalog contract", () => {
     // …and a type outside every catalog category is refused at its path.
     expect(() => compileNode({ type: "definitely_not_cataloged", raw: "test" }, "card.effects[0]"))
       .toThrow('card.effects[0]: unknown node type "definitely_not_cataloged"');
+  });
+
+  test.each([sourceSchema, compiledSchema])("validates scaled damage in $title", (schema) => {
+    const ajv = new Ajv({ strict: false });
+    ajv.addSchema(schema);
+    const validate = ajv.getSchema(`${schema.$id}#/definitions/effectNode`);
+    const effect = {
+      type: "deal_damage",
+      amount: 2,
+      target: { side: "enemy" },
+      per_unit: { side: "ally", position: "wave-controller" },
+    };
+    expect(validate(effect)).toBe(true);
+    expect(validate({ ...effect, type: "heal" })).toBe(false);
+    expect(validate({ ...effect, amount: 0 })).toBe(false);
+    expect(validate({ ...effect, per_unit: { side: "self" } })).toBe(false);
+    expect(validate({ ...effect, per_unit: { side: "ally", choose: true } })).toBe(false);
   });
 });

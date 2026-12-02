@@ -397,6 +397,14 @@ export function resolveEffect(effect, context, gameState, extra = {}) {
 
   const handler = registry.get(type);
 
+  if (type === "deal_damage" && effect.per_unit) {
+    const { per_unit, ...damage } = effect;
+    const units = TargetResolver.resolveExistenceUnits(gameState, per_unit, extra.sourceOwner || extra.owner);
+    damage.amount *= units.length;
+    if (damage.amount === 0) return { skipped: true, reason: "no scaled damage" };
+    effect = damage;
+  }
+
   // Build payload from DSL + extra context
   const payload = { ...effect, ...extra };
 
