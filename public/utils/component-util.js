@@ -4,6 +4,7 @@ import loadUnitCardHorizontal from "/components/unit-card-horizontal/script.js";
 import loadCardVertical from "/components/card-vertical/script.js";
 import loadCardDetailOverlay from "/components/card-detail-overlay/script.js";
 import { staleTooltips } from "/utils/tooltip-lifetime.js";
+import { lazyTooltip } from "/utils/tooltip-lazy.js";
 
 const components = {
   navbar: { load: loadNavbar },
@@ -70,6 +71,25 @@ const awaitStylesheets = async (container) => {
 };
 
 /**
+ * A component's markup, fetched once per page. The request itself is shared, so
+ * a grid mounting a hundred cards at once makes one fetch, not a hundred. A
+ * failed fetch is forgotten, so the next load retries it.
+ */
+const componentMarkup = (component) => {
+  const entry = components[component];
+  entry.html ??= fetch(`/components/${component}/index.html`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`/components/${component}/index.html responded ${response.status}`);
+      return response.text();
+    })
+    .catch((error) => {
+      entry.html = null;
+      throw error;
+    });
+  return entry.html;
+};
+
+/**
  * Load a component's markup into the container and run its renderer.
  * The container must be attached to the document: components that measure
  * their layout while rendering (font fitting, overflow checks) need real
@@ -84,12 +104,7 @@ const awaitStylesheets = async (container) => {
 export const loadComponent = async (container, component, data = null) => {
   if (!components[component] || !container) console.error("Invalid component or container");
 
-  if (!components[component].html) {
-    const response = await fetch(`/components/${component}/index.html`);
-    components[component].html = await response.text();
-  }
-
-  container.innerHTML = components[component].html;
+  container.innerHTML = await componentMarkup(component);
   await awaitStylesheets(container);
   await components[component].load(container, data);
 };
@@ -172,7 +187,9 @@ const observeTooltipTargets = () => {
  * tooltip element — already in the document, so a caller that has to remove it
  * early (a hover that ended while the tooltip was still loading) can — with
  * the load itself as `loaded`. `options` are the tooltip component's, minus
- * the hover target: `title`, `textList`, `iconPath`, and `bare`.
+ * the hover target: `title`, `textList`, `iconPath`, `bare`, and
+ * `initialHover`, which the component asks once wired where the pointer is, so
+ * a tooltip built during a hover shows for that hover.
  */
 export const mountTooltip = (hoverContainer, options = {}) => {
   const element = document.createElement("div");
@@ -207,29 +224,37 @@ export const mountTooltip = (hoverContainer, options = {}) => {
 
 /**
  * Drop one mounted tooltip whose hover target is still on the page, which the
- * layer's own rule would keep: the caller knows it is replacing that tooltip
- * (a value its copy carries changed), so the layer must forget it too. Returns
- * whether the element was one of the layer's.
+ * layer's own rule would keep.
  */
-export const releaseTooltip = (element) => {
+const releaseTooltip = (element) => {
   for (const tooltip of mountedTooltips) {
     if (tooltip.element !== element) continue;
     mountedTooltips.delete(tooltip);
     tooltip.element.remove();
-    return true;
+    return;
   }
-  return false;
 };
 
 /**
- * Attach a hover tooltip to `hoverContainer`, resolving when it is ready to
- * show. `iconPath` leads the tooltip; `bare` drops the frame chrome, for a
- * tooltip whose entry node is the whole tooltip (a card link's card face).
+ * Attach a hover tooltip to `hoverContainer`. The tooltip is built on the
+ * target's first hover (see `tooltip-lazy.js`), so attaching costs no DOM.
+ * `iconPath` leads the tooltip; `bare` drops the frame chrome, for a tooltip
+ * whose entry node is the whole tooltip (a card link's card face).
+ *
+ * Returns a handle whose `release()` detaches the tooltip for good: a caller
+ * replacing a tooltip on a target that stays on the page (its copy changed)
+ * releases the old one first, since the layer's own rule would keep it.
  */
-export const addTooltip = async (hoverContainer, title, textList, iconPath = null, { bare = false } = {}) => {
-  const { element, loaded } = mountTooltip(hoverContainer, { title, textList, iconPath, bare });
-  await loaded;
-  return element;
+export const addTooltip = (hoverContainer, title, textList, iconPath = null, { bare = false } = {}) => {
+  const lazy = lazyTooltip(hoverContainer, ({ initialHover }) =>
+    mountTooltip(hoverContainer, { title, textList, iconPath, bare, initialHover })
+  );
+  return {
+    release() {
+      const element = lazy.release();
+      if (element) releaseTooltip(element);
+    },
+  };
 };
 
 /**

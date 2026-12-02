@@ -72,7 +72,7 @@ const loadTypeLetter = async (root, model, glossary) => {
   letter.classList.remove("hidden");
   letter.src = icon;
   const tooltip = buildTypeLetterTooltip(model, glossary);
-  if (tooltip) await addTooltip(letter, tooltip.title, tooltip.texts);
+  if (tooltip) addTooltip(letter, tooltip.title, tooltip.texts);
   // The name's fit measurement depends on the letter's rendered width; an
   // undecoded image has none. A broken icon resolves the wait instead of
   // blocking.
@@ -102,7 +102,7 @@ const loadHeaderIcons = async (container, model, glossary) => {
     // whose hover target has left the document, and an element still being
     // built is not in it yet.
     headerIcons.appendChild(img);
-    await addTooltip(img, title, texts, iconPath);
+    addTooltip(img, title, texts, iconPath);
   }
 };
 
@@ -127,7 +127,7 @@ const loadName = async (root, selector, name, sobriquet) => {
   const nameOverflows = () =>
     range.getBoundingClientRect().width > nameContainer.getBoundingClientRect().width + 0.25;
   fitFontSize([nameContainer], nameOverflows, NAME_FIT);
-  await addTooltip(nameContainer, name, sobriquet ? sobriquet : "");
+  addTooltip(nameContainer, name, sobriquet ? sobriquet : "");
 };
 
 /**
@@ -141,7 +141,7 @@ const loadRank = async (container, model, glossary) => {
   container.querySelector(".card-vertical-rank").innerText = model.rank ?? "";
   if (!model.rank) return;
   const tooltip = buildRankTooltip(model.rank, glossary?.ranks ?? null);
-  if (tooltip) await addTooltip(trapezoid, tooltip.title, tooltip.texts);
+  if (tooltip) addTooltip(trapezoid, tooltip.title, tooltip.texts);
 };
 
 /**
@@ -254,7 +254,7 @@ const loadIconStrip = async (
     // The element goes in before its tooltip: a hover target that is not in the
     // document yet reads as gone, and the tooltip layer drops those.
     strip.appendChild(wrapper);
-    await addTooltip(
+    addTooltip(
       wrapper,
       buildEntryTitle(entry, value),
       proseEntries(entry.description, value === null ? null : { [slot]: value }),
@@ -275,7 +275,7 @@ const loadIconStrip = async (
     // document when its tooltip mounts (see the strip above).
     if (!tooltipRow.isConnected) tooltip.appendChild(tooltipRow);
     tooltipRow.appendChild(wrapper);
-    await addTooltip(
+    addTooltip(
       wrapper,
       buildEntryTitle(entry, value),
       proseEntries(entry.description, value === null ? null : { [slot]: value }),
@@ -371,7 +371,7 @@ const loadPositions = async (container, model, unit, glossary) => {
     // The icon joins the list before its tooltip mounts, for the same reason as
     // the header icons.
     positionsList.appendChild(li);
-    await addTooltip(li, position.name, buildPositionTooltipEntries(position, glossary, { chosen }), posIcon);
+    addTooltip(li, position.name, buildPositionTooltipEntries(position, glossary, { chosen }), posIcon);
   }
 };
 
@@ -625,7 +625,7 @@ const load = async (container, {
   shinsuContainer.innerText = model.cost;
   const shinsuTooltip = glossary?.hud?.shinsuCard;
   if (shinsuTooltip) {
-    await addTooltip(shinsuContainer, shinsuTooltip.name, shinsuTooltip.texts);
+    addTooltip(shinsuContainer, shinsuTooltip.name, shinsuTooltip.texts);
   }
 
   // positions and hp exist for units only
@@ -640,7 +640,7 @@ const load = async (container, {
   hpContainer.classList.toggle("lowered", hp.lowered);
   const hpTooltip = glossary?.hud?.[hp.copyKey];
   if (hpTooltip) {
-    await addTooltip(hpContainer, hp.title ?? hpTooltip.name, hpTooltip.texts);
+    addTooltip(hpContainer, hp.title ?? hpTooltip.name, hpTooltip.texts);
   }
 };
 

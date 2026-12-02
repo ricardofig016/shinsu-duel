@@ -338,6 +338,37 @@ describe("render order", () => {
     expect(tooltip).toMatch(/addEventListener\("mouseleave", \(\) => tooltipPins\.left\(pin\)\)/);
   });
 
+  test("a tooltip is built on its target's first hover, not when the target renders", () => {
+    // Building every tooltip up front made a catalog page mount hundreds of
+    // tooltip components nobody hovered, and slowed every text fit after them.
+    const add = source.slice(source.indexOf("export const addTooltip"));
+    expect(add).toMatch(/lazyTooltip\(hoverContainer/);
+    for (const file of [
+      "public/components/card-vertical/script.js",
+      "public/components/unit-card-horizontal/script.js",
+      "public/pages/game/script.js",
+    ]) {
+      expect(fs.readFileSync(path.join(root, file), "utf-8")).not.toMatch(/await addTooltip\(/);
+    }
+  });
+
+  test("a tooltip built during a hover shows for that hover", () => {
+    const tooltip = fs.readFileSync(path.join(root, "public/components/tooltip/script.js"), "utf-8");
+    const replay = tooltip.slice(tooltip.indexOf("const pointer = initialHover?.()"));
+    // revealed before it is placed, so the frame has a box to measure
+    expect(replay.indexOf("show();")).toBeGreaterThan(-1);
+    expect(replay.indexOf("show();")).toBeLessThan(replay.indexOf("follow("));
+    const dom = fs.readFileSync(path.join(root, "public/utils/card-text-dom.js"), "utf-8");
+    expect(dom).toMatch(/initialHover: \(\) => \(state\.cancelled \? null : pointer\)/);
+  });
+
+  test("concurrent loads of one component share a single markup fetch", () => {
+    const markup = source.slice(source.indexOf("const componentMarkup"));
+    expect(markup).toMatch(/entry\.html \?\?= fetch\(/);
+    // a failed fetch is forgotten so the next load retries it
+    expect(markup).toMatch(/entry\.html = null;/);
+  });
+
   test("a card preview is built in a rendered host", () => {
     // A card fits its own text while it renders, so the preview must be laid
     // out before the card loads: detached, every fit inside it measures zero
@@ -386,7 +417,7 @@ describe("tooltip lifetime trigger", () => {
     // pruning on every mount is what made a ten-card row pay for every tooltip
     // already on the page, about a hundred times over
     const mountAt = source.indexOf("export const mountTooltip");
-    const mountBody = source.slice(mountAt, source.indexOf("export const releaseTooltip"));
+    const mountBody = source.slice(mountAt, source.indexOf("const releaseTooltip"));
     expect(mountBody).not.toMatch(/pruneTooltips\(\);\s*\n\s*const element/);
   });
 });

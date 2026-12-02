@@ -144,9 +144,9 @@ const decoratePoolCard = (element, view) => {
   refreshPoolCard(view.slug);
 };
 
-const mountPool = async () => {
+const mountPool = () => {
   if (state.pool.grid) return;
-  state.pool.grid = await mountCardGrid({
+  state.pool.grid = mountCardGrid({
     gridElement: byId("pool-grid"),
     countElement: byId("pool-count"),
     views: state.entries.map((entry) => entry.view),
@@ -350,8 +350,7 @@ const openBuilder = async (deck) => {
   byId("decks-list-view").classList.add("hidden");
   byId("builder-view").classList.remove("hidden");
 
-  byId("pool-count").innerText = "loading...";
-  await mountPool();
+  mountPool();
   renderDeck();
 };
 

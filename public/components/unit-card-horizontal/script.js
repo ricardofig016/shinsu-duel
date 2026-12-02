@@ -41,7 +41,7 @@ const loadIconRow = async (container, entries, { iconClass, badgeClass = null })
       wrapper.appendChild(badge);
     }
     container.appendChild(wrapper);
-    await addTooltip(wrapper, title, texts, iconPath);
+    addTooltip(wrapper, title, texts, iconPath);
   }
 };
 
@@ -105,7 +105,7 @@ const loadStats = async (container, unit, glossary) => {
   if (shownPosition) {
     const positionIcon = safePath(shownPosition.iconPath, DEFAULT_POSITION_ICON);
     positionContainer.style.backgroundImage = `url("${positionIcon}")`;
-    await addTooltip(
+    addTooltip(
       positionContainer,
       shownPosition.name,
       buildPositionTooltipEntries(shownPosition, glossary),
@@ -118,7 +118,7 @@ const loadStats = async (container, unit, glossary) => {
     const chosenIcon = safePath(chosenPosition.iconPath, DEFAULT_POSITION_ICON);
     chosenContainer.classList.remove("hidden");
     chosenContainer.style.backgroundImage = `url("${chosenIcon}")`;
-    await addTooltip(
+    addTooltip(
       chosenContainer,
       chosenPosition.name,
       buildPositionTooltipEntries(chosenPosition, glossary, { chosen: true }),
@@ -134,7 +134,7 @@ const loadStats = async (container, unit, glossary) => {
   hpContainer.classList.toggle("lowered", hp.lowered);
   const hpTooltip = glossary?.hud?.[hp.copyKey];
   if (hpTooltip) {
-    await addTooltip(hpContainer, hp.title, hpTooltip.texts);
+    addTooltip(hpContainer, hp.title, hpTooltip.texts);
   }
 };
 
@@ -170,7 +170,7 @@ const load = async (container, { unit, interactive = false, onAbilityClick = nul
   // artwork (use fallback if missing)
   const artworkContainer = container.querySelector(".unit-card-horizontal-artwork");
   artworkContainer.style.backgroundImage = `url("${safePath(unit.artworkPath, DEFAULT_ARTWORK)}")`;
-  await addTooltip(artworkContainer, unit.name, buildUnitAbilityTooltipEntries(unit));
+  addTooltip(artworkContainer, unit.name, buildUnitAbilityTooltipEntries(unit));
 
   // header ribbons, then the live trait and condition strip
   await loadRibbon(container, unit, glossary);

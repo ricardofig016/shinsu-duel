@@ -1,4 +1,4 @@
-import { loadComponent, addTooltip, releaseTooltip } from "/utils/component-util.js";
+import { loadComponent, addTooltip } from "/utils/component-util.js";
 import { authFetch, redirectToLogin } from "/utils/auth-redirect.js";
 import { EVENTS, ERROR_CODES } from "/game/protocol.js";
 import { createGameStore } from "/game/store.js";
@@ -339,15 +339,15 @@ const buildDeckBack = () => {
  */
 const deckTooltips = new WeakMap();
 
-const syncDeckTooltip = async (deckContainer, deckSize, deckTooltip) => {
+const syncDeckTooltip = (deckContainer, deckSize, deckTooltip) => {
   const mounted = deckTooltips.get(deckContainer);
   if (mounted?.size === deckSize) return;
-  if (mounted) releaseTooltip(mounted.element);
+  mounted?.tooltip.release();
   deckTooltips.delete(deckContainer);
   if (!deckTooltip) return;
   const entries = buildDeckTooltipEntries(deckSize, deckTooltip);
   if (entries.length === 0) return;
-  deckTooltips.set(deckContainer, { size: deckSize, element: await addTooltip(deckContainer, deckTooltip.name, entries) });
+  deckTooltips.set(deckContainer, { size: deckSize, tooltip: addTooltip(deckContainer, deckTooltip.name, entries) });
 };
 
 const renderDecks = async (state, glossary) => {
@@ -842,7 +842,7 @@ const setupBoard = async (glossary, socket) => {
     const lighthouseTooltip = glossary?.hud?.lighthouses;
     if (lighthouseTooltip) {
       const lighthouseContainer = document.querySelector(`#${player}-container .lighthouse-container`);
-      await addTooltip(
+      addTooltip(
         lighthouseContainer.querySelector("img"),
         lighthouseTooltip.name,
         lighthouseTooltip.texts
@@ -855,9 +855,9 @@ const setupBoard = async (glossary, socket) => {
     if (shinsuTooltip && rechargedTooltip) {
       const shinsuContainer = document.querySelector(`#${player}-container .shinsu-container`);
       const normalContainer = shinsuContainer.querySelector(".normal-shinsu");
-      await addTooltip(normalContainer, shinsuTooltip.name, shinsuTooltip.texts);
+      addTooltip(normalContainer, shinsuTooltip.name, shinsuTooltip.texts);
       const rechargedContainer = shinsuContainer.querySelector(".recharged-shinsu");
-      await addTooltip(rechargedContainer, rechargedTooltip.name, rechargedTooltip.texts);
+      addTooltip(rechargedContainer, rechargedTooltip.name, rechargedTooltip.texts);
     }
   }
 
@@ -925,7 +925,7 @@ const setupBoard = async (glossary, socket) => {
   const fireChargeTooltip = glossary?.hud?.fireCharges;
   if (fireChargeTooltip) {
     const fireChargeContainer = document.querySelector("#fire-charge-container");
-    await addTooltip(
+    addTooltip(
       fireChargeContainer.querySelector("h2"),
       fireChargeTooltip.name,
       fireChargeTooltip.texts

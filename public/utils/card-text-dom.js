@@ -156,18 +156,11 @@ async function buildLinkHover(segment) {
 }
 
 /**
- * Wire one link span's lazy hover tooltip: built on first hover, removed once
- * it hides, so re-rendered text can never leak tooltip nodes. The tooltip mounts
- * through the shared tooltip layer, exactly like every other hover surface.
- *
- * The component reveals itself on `mouseover` and follows `mousemove`, but a
- * lazily built tooltip attaches those listeners only after its markup loads,
- * long after the hover that requested it. The pointer position is tracked so
- * the component's own handlers can be replayed once it exists, in the order a
- * real hover produces: the reveal first, so the frame has a box to measure
- * before the move decides where to put it. Without the replay the tooltip
- * stays in the DOM with `display: none`; out of order it lands on the cursor
- * with a zero height.
+ * Wire one link span's hover tooltip: built per hover, because its copy is
+ * fetched then, and removed once it hides, so re-rendered text can never leak
+ * tooltip nodes. The tooltip mounts through the shared tooltip layer, exactly
+ * like every other hover surface, and is handed the pointer of the hover that
+ * built it so it shows for that hover.
  */
 const wireLinkHover = (span, segment) => {
   let pending = null;
@@ -191,6 +184,7 @@ const wireLinkHover = (span, segment) => {
       title: payload.title,
       textList: payload.entries,
       bare: payload.bare === true,
+      initialHover: () => (state.cancelled ? null : pointer),
     });
     state.tooltip = element;
     await loaded;
@@ -209,8 +203,6 @@ const wireLinkHover = (span, segment) => {
       { once: true }
     );
     state.loaded = true;
-    span.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    span.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: pointer.x, clientY: pointer.y }));
   });
   span.addEventListener("mouseleave", () => {
     // A loaded tooltip hides itself (and is dropped then); only a hover that

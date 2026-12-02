@@ -33,7 +33,7 @@ const showFailure = (message) => {
   error.classList.remove("hidden");
 };
 
-const populateSections = async ({ cards, testCards = [], orphanArtworks = [] }) => {
+const populateSections = ({ cards, testCards = [], orphanArtworks = [] }) => {
   const orphanViews = orphanArtworks.map((orphan) =>
     buildCardViewModel({
       cardId: `artwork:${orphan.name}`,
@@ -59,17 +59,14 @@ const populateSections = async ({ cards, testCards = [], orphanArtworks = [] }) 
     document.getElementById("artworks-section").classList.remove("hidden");
   }
 
-  state.grids = [];
-  for (const spec of specs) {
-    state.grids.push(
-      await mountCardGrid({
-        gridElement: document.getElementById(spec.gridId),
-        countElement: document.getElementById(spec.countId),
-        views: spec.views,
-        fixedSortKey: spec.fixedSortKey ?? null,
-      })
-    );
-  }
+  state.grids = specs.map((spec) =>
+    mountCardGrid({
+      gridElement: document.getElementById(spec.gridId),
+      countElement: document.getElementById(spec.countId),
+      views: spec.views,
+      fixedSortKey: spec.fixedSortKey ?? null,
+    })
+  );
 };
 
 const syncUrl = () => {
@@ -131,7 +128,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     return;
   }
 
-  await populateSections({
+  populateSections({
     cards: (payload.cards ?? []).map(buildCardViewModel),
     testCards: (payload.testCards ?? []).map(buildCardViewModel),
     orphanArtworks: payload.orphanArtworks ?? [],
@@ -141,7 +138,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   toolbar.applyState({ criteria: state.criteria, sortKey: state.sortKey });
 
   for (const section of document.querySelectorAll(".cards-section")) {
-    section.querySelector("h2").addEventListener("click", () => section.classList.toggle("collapsed"));
+    section.querySelector("h2").addEventListener("click", () => {
+      section.classList.toggle("collapsed");
+      // a collapsed grid mounts nothing, so expanding it mounts what it shows
+      if (!section.classList.contains("collapsed")) render();
+    });
   }
 
   syncUrl();

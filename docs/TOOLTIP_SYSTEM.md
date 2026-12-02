@@ -90,6 +90,15 @@ containing block it lands in, which the layer keeps at the page origin. The
 tooltip component measures that block from the frame itself, so a host that
 still positions or transforms its subtree places the tooltip correctly anyway.
 
+`addTooltip` builds nothing up front: the tooltip component is mounted on the
+target's first hover (`public/utils/tooltip-lazy.js`), because a card carries
+about ten tooltips and building them all made a catalog page mount hundreds of
+components nobody hovered, which also slowed every layout measurement after
+them. A tooltip built during a hover is handed that hover's pointer
+(`initialHover`) and shows for it. `addTooltip` returns a handle whose
+`release()` detaches the tooltip for good; a caller replacing a tooltip on a
+target that stays on the page (the deck count) releases the old one first.
+
 The layer also owns the tooltip's lifetime, because a host that removes its own
 subtree cannot take a body-mounted tooltip with it. A tooltip is dropped once it
 has loaded and its hover target has left the document, and those two conditions
@@ -97,14 +106,11 @@ are both load-bearing:
 
 - a tooltip that is still loading is never removed, because its renderer waits
   on its own stylesheet and removing the element aborts that load, which leaves
-  the caller that mounted it waiting forever. One card's tooltip could deadlock
-  another card's render, and with it a page's whole setup. A target that leaves
-  while its tooltip is loading is therefore dropped when that load settles;
+  the caller that mounted it waiting forever. A target that leaves while its
+  tooltip is loading is therefore dropped when that load settles;
 - a target that has never been in the document has not left it, because callers
-  build an element and then append it. Mounting a tooltip on an element that has
-  not joined the tree yet is still wrong for the first reason's sake: put the
-  element in its parent first, as `card-vertical` does for its header icons,
-  strip icons, paged tooltip rows, and position icons.
+  build an element and then append it. A dropped tooltip is rebuilt on the
+  target's next hover, so a target a host detaches and re-attaches keeps it.
 
 The layer observes the document, because the target's own events cannot report
 its removal: a host that deletes a subtree never fires the `mouseout` that hides
