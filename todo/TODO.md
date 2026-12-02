@@ -7,16 +7,16 @@
 - [ ] units: rethink `conduit` kind - maybe generalize as `construct`
 - [ ] rules: reaudit ambiguities in RULES.md (`plans\prompts\find_ambiguities_in_rules.md`)
 - [ ] game: add support for position: `any`
-- [ ] ui: make the board background match the game's contract
-- [ ] game: completely remove "keywords" (see `docs\COMPILED_CARD_DSL.md`)
+- [ ] ui: make the board background match that game's active contract img
 - [ ] ui: position switching isn't possible
 - [ ] ui: events need a visual indicator
 - [ ] game: rematch in friend rooms - both players agree, then a fresh room opens with both seated
-- [ ] bug: khun ran: evolving heals the enemy conduit 2hp - should only be on deploy
-- [ ] bug: khun ran: devolving with missing hp makes khun ran have 0 hp and not die
 
 ## Completed
 
+- [x] bug: khun ran: evolving heals the enemy conduit 2hp (triggers jeonsulsa - should only be on deploy)
+- [x] bug: khun ran: devolving with missing hp makes khun ran have 0 hp and not die (could be a transformation bug)
+- [x] game: completely remove "keywords" (see `docs\COMPILED_CARD_DSL.md`)
 - [x] rules: remove "Slay" keyword - redundant
 - [x] cards: redan: ally target should not be a requirement, should be part of the text
 - [x] cards: baang: migrate to "deal 2 for each ally wave controller"
