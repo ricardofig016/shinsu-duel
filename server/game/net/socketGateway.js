@@ -1,6 +1,17 @@
 import EventBridge from "./eventBridge.js";
 import EventFirehose from "./eventFirehose.js";
-import { resolveDebugQuery } from "./debugQueries.js";
+import BotSeats from "./BotSeats.js";
+import SeatPresence, { DEFAULT_PRESENCE_GRACE_MS } from "./SeatPresence.js";
+import DevConsoleGateway from "./DevConsoleGateway.js";
+import { resolveSessionStart } from "./sessionStart.js";
+import {
+  WAITING_ROOM_MESSAGE,
+  NOT_A_PARTICIPANT_MESSAGE,
+  ALREADY_STARTED_MESSAGE,
+  isNonEmptyString,
+  isPlainObject,
+  guardSeat,
+} from "./inboundGuards.js";
 import {
   EVENTS,
   TRANSPORT_EVENTS,
@@ -11,27 +22,12 @@ import {
   buildWaitingPayload,
   buildDeckStatus,
   buildDeckReveal,
-  buildDebugResult,
 } from "./protocol.js";
 import { isDevRoomCode } from "../devRooms.js";
 import { validateDeckCards } from "../../decks/deckValidation.js";
-import { buildDeckFanSlugs } from "../../decks/deckFan.js";
-import { buildSlugIndex } from "../../utils/card-catalog.js";
 import { offersPlayAgain } from "../../rooms/roomStore.js";
 
 const GAME_NAMESPACE = "/game";
-const WAITING_ROOM_MESSAGE = "Game has not started yet.";
-const NOT_A_PARTICIPANT_MESSAGE = "Room not found or you are not a participant.";
-const ALREADY_STARTED_MESSAGE = "The game has already started.";
-const NOT_A_DEV_ROOM_MESSAGE = "The dev console is only available in dev rooms (TESTROOMxx).";
-const DEFAULT_PRESENCE_GRACE_MS = 3000;
-function isNonEmptyString(value) {
-  return typeof value === "string" && value.trim() !== "";
-}
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * Binds the Socket.IO transport to the session layer.
@@ -56,9 +52,13 @@ function isPlainObject(value) {
  *
  * Dev rooms (see `isDevRoomCode`) additionally accept the console paths —
  * `debug-action`, `debug-query`, `debug-firehose`, and `debug-restart` — all
- * gated on the room code and refused everywhere else. Mutations flow through
- * the engine like player actions; queries only read; the restart replaces the
- * session.
+ * validated and gated by `DevConsoleGateway` and refused everywhere else. The
+ * restart they can request replaces the session, which this gateway owns.
+ *
+ * The room's bot seat (`BotSeats`), the pre-game presence windows
+ * (`SeatPresence`), and the start plan (`resolveSessionStart`) each live in
+ * their own module; the gateway owns the session lifecycle that ties them
+ * together.
  */
 export default class SocketGateway {
   #registry;
@@ -67,8 +67,10 @@ export default class SocketGateway {
   #deckLibrary;
   #catalog;
   #isAccountActive;
-  #createBotSeat;
   #logger;
+  #botSeats;
+  #presence;
+  #devConsole;
   /**
    * roomCode → the net-layer subscriptions attached to its started game (the
    * event bridge, and in a dev room the event firehose with the streamer that
@@ -90,25 +92,6 @@ export default class SocketGateway {
 
   /** roomCode → connections parked while the room's second player has not joined */
   #waitingRoom = new Map();
-
-  /**
-   * roomCode → `{ seat, args }`: the bot seat assembled for a bot room's
-   * current session and the arguments that assembled it. The seat persists
-   * across reconnects; a dev-room restart stops it and assembles a fresh one
-   * from the same arguments, so the replacement game starts from a fresh
-   * controller and the room seed's own bot rng.
-   */
-  #botSeats = new Map();
-
-  /**
-   * How long a seat holding no connections still counts as present. Every step
-   * of the pre-game pages detaches and re-attaches a socket, so reporting a
-   * departure the moment a socket closes would report one on every step change.
-   */
-  #presenceGraceMs;
-
-  /** roomCode → username → pending presence-expiry timer */
-  #presenceTimers = new Map();
 
   constructor({
     registry,
@@ -135,13 +118,9 @@ export default class SocketGateway {
     if (typeof isAccountActive !== "function") {
       throw new TypeError("SocketGateway needs an isAccountActive predicate.");
     }
-    if (createBotSeat !== null && typeof createBotSeat !== "function") {
-      throw new TypeError("createBotSeat must be a function or null.");
-    }
+    const botSeats = new BotSeats({ createBotSeat, registry, submitter: this });
     if (logger !== null && typeof logger !== "object") throw new TypeError("logger must be an object or null.");
-    if (typeof presenceGraceMs !== "number" || !Number.isFinite(presenceGraceMs) || presenceGraceMs < 0) {
-      throw new TypeError("presenceGraceMs must be a non-negative number.");
-    }
+    const presence = new SeatPresence({ graceMs: presenceGraceMs });
 
     this.#registry = registry;
     this.#rooms = rooms;
@@ -149,9 +128,14 @@ export default class SocketGateway {
     this.#deckLibrary = deckLibrary;
     this.#catalog = catalog;
     this.#isAccountActive = isAccountActive;
-    this.#createBotSeat = createBotSeat;
     this.#logger = logger;
-    this.#presenceGraceMs = presenceGraceMs;
+    this.#botSeats = botSeats;
+    this.#presence = presence;
+    this.#devConsole = new DevConsoleGateway({
+      broadcastState: (session, game) => this.#broadcastState(session, game),
+      answerGameOver: (session, connection) => this.#answerGameOver(session, connection),
+      restartSession: (session, connection) => this.#restartSession(session, connection),
+    });
   }
 
   attach(io) {
@@ -207,7 +191,7 @@ export default class SocketGateway {
 
       let botSeat = null;
       if (room.opponent === "bot") {
-        if (!this.#createBotSeat) {
+        if (!this.#botSeats.available) {
           connection.send(EVENTS.GAME_ERROR, buildError("Bot opponents are not available on this server."));
           connection.close();
           return;
@@ -218,7 +202,7 @@ export default class SocketGateway {
           return;
         }
         try {
-          botSeat = this.#botSeatFor(roomCode, room, username);
+          botSeat = this.#botSeats.seatFor(roomCode, room, username);
         } catch (error) {
           this.#log("warn", `SocketGateway: bot seat for room ${roomCode} failed to assemble`, { error: error.message });
           connection.send(EVENTS.GAME_ERROR, buildError("This room's bot configuration is invalid."));
@@ -275,52 +259,6 @@ export default class SocketGateway {
   }
 
   /**
-   * The room's bot seat, assembled on the first connection and reused across
-   * reconnects until a dev-room restart replaces it. Assembling validates the
-   * room's bot spec and throws on a record this server cannot honor; the
-   * caller refuses the connection.
-   *
-   * @param {string} roomCode the room code
-   * @param {object} room the room record
-   * @param {string} opponentName the human seat the bot plays against
-   */
-  #botSeatFor(roomCode, room, opponentName) {
-    const existing = this.#botSeat(roomCode);
-    if (existing) return existing;
-    const args = {
-      roomCode,
-      spec: room.bot,
-      seed: room.seed,
-      opponentName,
-      registry: this.#registry,
-      submitter: this,
-    };
-    const seat = this.#createBotSeat(args);
-    this.#botSeats.set(roomCode, { seat, args });
-    return seat;
-  }
-
-  /** The room's current bot seat, or null for a room without one. */
-  #botSeat(roomCode) {
-    return this.#botSeats.get(roomCode)?.seat ?? null;
-  }
-
-  /**
-   * Replace a room's bot seat with a freshly assembled one, stopping the old
-   * controller so nothing it scheduled reaches the replacement session.
-   * Returns the fresh seat, or null for a room without a bot. Throws, leaving
-   * the old seat in place, when the seat cannot be assembled.
-   */
-  #reassembleBotSeat(roomCode) {
-    const entry = this.#botSeats.get(roomCode);
-    if (!entry) return null;
-    const seat = this.#createBotSeat(entry.args);
-    entry.seat.controller.stop();
-    this.#botSeats.set(roomCode, { seat, args: entry.args });
-    return seat;
-  }
-
-  /**
    * Validated inbound path for the pre-game deck selection. Selectability is
    * enforced here: a normal room accepts only decks the live validation
    * calls legal, a dev room (`isDevRoomCode`) accepts anything buildable.
@@ -332,7 +270,7 @@ export default class SocketGateway {
       connection.send(EVENTS.GAME_ERROR, buildError("Malformed deck selection payload."));
       return;
     }
-    if (!this.#isPlaying(session, username, connection)) return;
+    if (!guardSeat(session, username, connection)) return;
     if (session.isStarted) {
       connection.send(EVENTS.GAME_ERROR, buildError(ALREADY_STARTED_MESSAGE));
       return;
@@ -383,7 +321,7 @@ export default class SocketGateway {
       connection.send(EVENTS.GAME_ERROR, buildError("Malformed action payload."));
       return;
     }
-    if (!this.#isPlaying(session, username, connection)) return;
+    if (!guardSeat(session, username, connection)) return;
     if (!session.isStarted) {
       connection.send(EVENTS.GAME_ERROR, buildError(WAITING_ROOM_MESSAGE));
       return;
@@ -419,7 +357,7 @@ export default class SocketGateway {
       connection.send(EVENTS.GAME_ERROR, buildError("Malformed decision payload."));
       return;
     }
-    if (!this.#isPlaying(session, username, connection)) return;
+    if (!guardSeat(session, username, connection)) return;
     if (!session.isStarted) {
       connection.send(EVENTS.GAME_ERROR, buildError(WAITING_ROOM_MESSAGE));
       return;
@@ -442,138 +380,23 @@ export default class SocketGateway {
   }
 
   /**
-   * Validated inbound path for dev-console mutations. Same contract as
-   * `submitAction` — the payload's identity is never trusted, the engine
-   * decides — with two additions:
-   *
-   *  - the room must be a dev room, checked before the session is touched;
-   *  - the message is stamped `source: "debug"` and `requestedBy`, so only
-   *    debug actions accept it and the replay artifact records who issued it.
-   */
-  submitDebugAction({ session, username, connection, action }) {
-    if (!isPlainObject(action) || !isNonEmptyString(action.type) || !isPlainObject(action.data)) {
-      connection.send(EVENTS.GAME_ERROR, buildError("Malformed debug action payload."));
-      return;
-    }
-    if (!this.#isDevRoom(session, connection)) return;
-    if (!this.#isPlaying(session, username, connection)) return;
-    if (!session.isStarted) {
-      connection.send(EVENTS.GAME_ERROR, buildError(WAITING_ROOM_MESSAGE));
-      return;
-    }
-
-    const game = session.game;
-    if (game.gameOver) {
-      this.#answerGameOver(session, connection);
-      return;
-    }
-
-    // The seat a command acts on is part of the payload and is validated
-    // against the session; the identity of the player issuing it is not.
-    if (action.data.username !== undefined && !session.hasSeat(action.data.username)) {
-      connection.send(EVENTS.GAME_ERROR, buildError(NOT_A_PARTICIPANT_MESSAGE));
-      return;
-    }
-    action.data.requestedBy = username;
-    action.data.source = "debug";
-
-    try {
-      session.applyAction(action);
-    } catch (error) {
-      connection.send(EVENTS.GAME_ERROR, buildError(error.message));
-      return;
-    }
-
-    this.#broadcastState(session, game);
-  }
-
-  /**
-   * Validated inbound path for dev-console queries. A query only reads: it
-   * never touches the revision counter and never reaches the Logger, so the
-   * replay artifact stays exactly as long as the mutations actually applied.
-   * The answer is targeted at the sender, and `requestId` is echoed so the
-   * console can resolve the matching promise.
-   *
-   * Every refusal of a query echoes the request id it refuses, so the console
-   * settles exactly the query being answered. A refusal that names no request
-   * (a rejected action, for instance) is never a query's answer, and the
-   * console leaves its queries in flight when it sees one.
-   */
-  submitDebugQuery({ session, username, connection, query }) {
-    const requestId = isNonEmptyString(query?.requestId) ? query.requestId : null;
-
-    if (!isPlainObject(query) || requestId === null || !isNonEmptyString(query.kind)) {
-      connection.send(EVENTS.GAME_ERROR, buildError("Malformed debug query payload.", null, requestId));
-      return;
-    }
-    if (!this.#isDevRoom(session, connection, requestId)) return;
-    if (!this.#isPlaying(session, username, connection, requestId)) return;
-    if (!session.isStarted) {
-      connection.send(EVENTS.GAME_ERROR, buildError(WAITING_ROOM_MESSAGE, null, requestId));
-      return;
-    }
-
-    const target = query.username === undefined ? username : query.username;
-    if (!session.hasSeat(target)) {
-      connection.send(EVENTS.GAME_ERROR, buildError(NOT_A_PARTICIPANT_MESSAGE, null, requestId));
-      return;
-    }
-
-    let data;
-    try {
-      data = resolveDebugQuery({
-        game: session.game,
-        kind: query.kind,
-        username: target,
-        unitId: query.unitId ?? null,
-      });
-    } catch (error) {
-      connection.send(EVENTS.GAME_ERROR, buildError(error.message, null, requestId));
-      return;
-    }
-
-    connection.send(
-      EVENTS.GAME_DEBUG_RESULT,
-      buildDebugResult({ requestId, kind: query.kind, data })
-    );
-  }
-
-  /**
-   * Toggle the dev-room event firehose for this session. The firehose carries
-   * no game state: the switch lives on the session, the toggle is never
-   * recorded, and only dev rooms ever have a firehose to toggle.
-   */
-  submitDebugFirehose({ session, username, connection, payload }) {
-    if (!isPlainObject(payload) || typeof payload.enabled !== "boolean") {
-      connection.send(EVENTS.GAME_ERROR, buildError("Malformed firehose payload."));
-      return;
-    }
-    if (!this.#isDevRoom(session, connection)) return;
-    if (!this.#isPlaying(session, username, connection)) return;
-
-    session.setFirehoseEnabled(payload.enabled);
-  }
-
-  /**
    * Restart a dev room: drop the session and hand every connection to a fresh
    * one, which puts both seats back in the pre-game deck-selection phase. A
    * restart is deliberately not an engine action — it replaces the game rather
    * than mutating it — so the dropped session's replay artifact ends where it
    * ended and the new game records its own. A bot room's seat is replaced by a
    * freshly assembled one, assembled before the session is dropped so a seat
-   * that fails to assemble leaves the room as it was.
+   * that fails to assemble leaves the room as it was. The dev console gates
+   * the request before it reaches here.
    */
-  submitDebugRestart({ session, username, connection }) {
-    if (!this.#isDevRoom(session, connection)) return;
-    if (!this.#isPlaying(session, username, connection)) return;
-
+  #restartSession(session, connection) {
     const { roomCode, usernames, seed } = session;
-    const previousBot = this.#botSeat(roomCode);
+    const previousBot = this.#botSeats.get(roomCode);
     const seats = session.connections();
 
     let bot;
     try {
-      bot = this.#reassembleBotSeat(roomCode);
+      bot = this.#botSeats.reassemble(roomCode);
     } catch (error) {
       this.#log("error", `SocketGateway: bot seat for room ${roomCode} failed to reassemble`, { error: error.message });
       connection.send(EVENTS.GAME_ERROR, buildError("The restart failed: this room's bot could not be reassembled."));
@@ -610,16 +433,16 @@ export default class SocketGateway {
       this.#sendStateView(this.#registry.get(roomCode), username, connection)
     );
     socket.on(EVENTS.GAME_DEBUG_ACTION, (action) =>
-      this.submitDebugAction({ session: this.#registry.get(roomCode), username, connection, action })
+      this.#devConsole.submitDebugAction({ session: this.#registry.get(roomCode), username, connection, action })
     );
     socket.on(EVENTS.GAME_DEBUG_QUERY, (query) =>
-      this.submitDebugQuery({ session: this.#registry.get(roomCode), username, connection, query })
+      this.#devConsole.submitDebugQuery({ session: this.#registry.get(roomCode), username, connection, query })
     );
     socket.on(EVENTS.GAME_DEBUG_FIREHOSE, (payload) =>
-      this.submitDebugFirehose({ session: this.#registry.get(roomCode), username, connection, payload })
+      this.#devConsole.submitDebugFirehose({ session: this.#registry.get(roomCode), username, connection, payload })
     );
     socket.on(EVENTS.GAME_DEBUG_RESTART, () =>
-      this.submitDebugRestart({ session: this.#registry.get(roomCode), username, connection })
+      this.#devConsole.submitDebugRestart({ session: this.#registry.get(roomCode), username, connection })
     );
     socket.on(TRANSPORT_EVENTS.DISCONNECT, () => {
       const session = this.#registry.get(roomCode);
@@ -628,36 +451,6 @@ export default class SocketGateway {
       const parked = this.#waitingRoom.get(roomCode);
       if (parked) this.#waitingRoom.set(roomCode, parked.filter((entry) => entry.connection !== connection));
     });
-  }
-
-  /**
-   * Seat and session guard for player input and dev-console paths. A validated
-   * connection without a session is parked in a room whose second player has
-   * not joined yet. `requestId` names the dev-console query a refusal answers,
-   * when the caller is one.
-   */
-  #isPlaying(session, username, connection, requestId = null) {
-    if (!session) {
-      connection.send(EVENTS.GAME_ERROR, buildError(WAITING_ROOM_MESSAGE, null, requestId));
-      return false;
-    }
-    if (!session.hasSeat(username)) {
-      connection.send(EVENTS.GAME_ERROR, buildError(NOT_A_PARTICIPANT_MESSAGE, null, requestId));
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Gate for every dev-console path. A normal room is refused before its
-   * session is read: the console is a dev-room tool and the room code is the
-   * only thing that decides it (see `isDevRoomCode`). `requestId` names the
-   * query a refusal answers, when the path is a query.
-   */
-  #isDevRoom(session, connection, requestId = null) {
-    if (session && isDevRoomCode(session.roomCode)) return true;
-    connection.send(EVENTS.GAME_ERROR, buildError(NOT_A_DEV_ROOM_MESSAGE, null, requestId));
-    return false;
   }
 
   #sendStateView(session, username, connection) {
@@ -681,7 +474,7 @@ export default class SocketGateway {
    * identity out of it (see `buildDeckStatus`).
    */
   #deckStatusPayload(session, viewer) {
-    const botSeat = this.#botSeat(session.roomCode);
+    const botSeat = this.#botSeats.get(session.roomCode);
     return buildDeckStatus({
       dev: isDevRoomCode(session.roomCode),
       viewer,
@@ -691,7 +484,7 @@ export default class SocketGateway {
         return {
           username,
           deckChosen: pick !== null,
-          connected: this.#seatPresent(session, username),
+          connected: this.#presence.isPresent(session, username),
           bot: isBot,
           deckId: pick?.deckId ?? null,
           deckName: pick?.name ?? null,
@@ -706,53 +499,23 @@ export default class SocketGateway {
   }
 
   /**
-   * Whether a seat counts as present: it holds a connection, or it is inside
-   * the grace window that absorbs a step change or a reload.
-   */
-  #seatPresent(session, username) {
-    return session.connectionCount(username) > 0 || this.#presenceTimers.get(session.roomCode)?.has(username) === true;
-  }
-
-  /** Cancel a seat's pending absence: a connection came back. */
-  #markSeatPresent(session, username) {
-    const timers = this.#presenceTimers.get(session.roomCode);
-    const timer = timers?.get(username);
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timers.delete(username);
-  }
-
-  /**
-   * Start a seat's grace window. When it expires without a connection, the
-   * selection progress is broadcast again and the seat reads as gone.
+   * Start a departing seat's grace window. When it expires without a
+   * connection, the selection progress is broadcast again and the seat reads
+   * as gone.
    */
   #markSeatGone(session, username) {
     if (session.isStarted) return;
-    const timers = this.#presenceTimers.get(session.roomCode) ?? new Map();
-    this.#presenceTimers.set(session.roomCode, timers);
-    if (timers.has(username)) return;
-
-    const timer = setTimeout(() => {
-      timers.delete(username);
-      const current = this.#registry.get(session.roomCode);
+    const { roomCode } = session;
+    this.#presence.markGone(roomCode, username, () => {
+      const current = this.#registry.get(roomCode);
       if (!current || current.isStarted || current.connectionCount(username) > 0) return;
       this.#broadcastDeckStatus(current);
-    }, this.#presenceGraceMs);
-    timer.unref?.();
-    timers.set(username, timer);
-  }
-
-  /** Drop a room's presence windows; the room they describe is gone. */
-  #clearPresence(roomCode) {
-    const timers = this.#presenceTimers.get(roomCode);
-    if (!timers) return;
-    for (const timer of timers.values()) clearTimeout(timer);
-    this.#presenceTimers.delete(roomCode);
+    });
   }
 
   /** Attach a connection to its seat and cancel that seat's absence window. */
   #attachConnection(session, username, connection) {
-    this.#markSeatPresent(session, username);
+    this.#presence.markPresent(session.roomCode, username);
     session.attach(username, connection);
   }
 
@@ -781,7 +544,13 @@ export default class SocketGateway {
    */
   async #tryStartGameAsync(session) {
     try {
-      const start = await this.#resolveStart(session);
+      const start = await resolveSessionStart({
+        session,
+        catalog: this.#catalog,
+        deckLibrary: this.#deckLibrary,
+        botSeat: this.#botSeats.get(session.roomCode),
+        warn: (message, meta) => this.#log("warn", message, meta),
+      });
       // The registry may have replaced this session while its picks were being
       // resolved: a dev-room restart cancels the room's start and moves the
       // connections to a fresh session, so the dropped one must neither create
@@ -806,99 +575,6 @@ export default class SocketGateway {
     return this.#registry.get(session.roomCode) === session;
   }
 
-  /**
-   * Re-validate every pending pick against the live deck library, resolve the
-   * stored slugs to the engine's cardIds, and build the versus reveal. The
-   * bot seat has no stored pick: its deck method resolves a fresh deck at
-   * start time from the human seat's re-read deck. Returns the start
-   * arguments, or null when a seat has no valid deck.
-   */
-  async #resolveStart(session) {
-    const dev = isDevRoomCode(session.roomCode);
-    const bySlug = buildSlugIndex(this.#catalog);
-    const botSeat = this.#botSeat(session.roomCode);
-    const decks = {};
-    const reveal = [];
-    let humanDeck = null;
-    let enforceDeckRules = true;
-
-    for (const username of session.usernames) {
-      if (botSeat && username === botSeat.seatName) {
-        const resolved = await this.#resolveBotDeck(session, botSeat, { dev, humanDeck });
-        if (!resolved) return null;
-        const cardIds = resolved.cards.map((slug) => bySlug.get(slug)?.cardId);
-        if (cardIds.some((cardId) => cardId === undefined)) return null;
-        decks[username] = cardIds;
-        reveal.push({ username, deckName: resolved.name, fan: buildDeckFanSlugs(resolved.cards, this.#catalog) });
-        if (resolved.illegal) enforceDeckRules = false;
-        continue;
-      }
-
-      const pick = session.getDeckPick(username);
-      if (!pick) return null;
-
-      const deck = await this.#deckLibrary.getOwnedDeck(pick.deckId, username);
-      const validation = deck ? validateDeckCards(deck.cards, this.#catalog) : null;
-      if (!validation || !validation.buildable || (!validation.legal && !dev)) {
-        session.clearDeckPick(username);
-        return null;
-      }
-      // The re-read record is what the human seat plays; the bot's deck
-      // methods that depend on it resolve against the same live deck.
-      humanDeck = { name: deck.name, cards: deck.cards };
-
-      const cardIds = deck.cards.map((slug) => bySlug.get(slug)?.cardId);
-      if (cardIds.some((cardId) => cardId === undefined)) {
-        session.clearDeckPick(username);
-        return null;
-      }
-      decks[username] = cardIds;
-      // The reveal describes the deck that is dealt, which is the re-read
-      // record, not the snapshot the seat picked: a seat that edited the deck
-      // in another tab between picking and the start plays the edited deck.
-      reveal.push({ username, deckName: deck.name, fan: buildDeckFanSlugs(deck.cards, this.#catalog) });
-      if (!validation.legal) enforceDeckRules = false;
-    }
-
-    return { decks, enforceDeckRules, reveal };
-  }
-
-  /**
-   * Resolve the bot seat's deck through its deck method at start time. A
-   * method that fails, or a deck that is not buildable (or not legal outside
-   * a dev room), aborts the start without a stored pick to clear — the room
-   * stays in selection until the method produces a deck.
-   *
-   * @param {object} context `dev` room flag and the human seat's re-read deck
-   * @returns {Promise<{ name: string, cards: string[], illegal: boolean }|null>}
-   */
-  async #resolveBotDeck(session, botSeat, { dev, humanDeck }) {
-    try {
-      const pick = await botSeat.deckMethod.resolve({
-        catalog: this.#catalog,
-        deckLibrary: this.#deckLibrary,
-        ownerUsername: botSeat.opponentName,
-        humanDeck,
-        rng: botSeat.rng,
-      });
-      const validation = validateDeckCards(pick.cards, this.#catalog);
-      if (!validation.buildable || (!validation.legal && !dev)) {
-        this.#log("warn", `SocketGateway: bot deck for room ${session.roomCode} is not playable`, {
-          method: botSeat.deckMethodId,
-          problems: validation.problems.join(" "),
-        });
-        return null;
-      }
-      return { name: pick.name, cards: pick.cards, illegal: !validation.legal };
-    } catch (error) {
-      this.#log("warn", `SocketGateway: bot deck resolution for room ${session.roomCode} failed`, {
-        method: botSeat.deckMethodId,
-        error: error.message,
-      });
-      return null;
-    }
-  }
-
   #broadcastState(session, game) {
     if (game.gameOver) session.broadcast(EVENTS.GAME_OVER, () => this.#gameOverPayload(session));
     session.broadcast(EVENTS.GAME_UPDATE, (username) =>
@@ -921,7 +597,7 @@ export default class SocketGateway {
   #gameOverPayload(session) {
     return buildGameOverResult(session.game.gameOver, {
       playAgain: offersPlayAgain(session.roomCode, {
-        opponent: this.#botSeat(session.roomCode) !== null ? "bot" : "friend",
+        opponent: this.#botSeats.get(session.roomCode) !== null ? "bot" : "friend",
       }),
     });
   }
@@ -953,11 +629,9 @@ export default class SocketGateway {
     }
     if (!this.#isCurrentSession(session)) return;
 
-    const bot = this.#botSeats.get(roomCode);
-    this.#botSeats.delete(roomCode);
-    bot?.seat.controller.stop();
+    const bot = this.#botSeats.release(roomCode);
     for (const { username, connection } of this.#dropSession(session)) {
-      if (bot && username === bot.seat.seatName) continue;
+      if (bot && username === bot.seatName) continue;
       connection.close?.();
     }
   }
@@ -970,7 +644,7 @@ export default class SocketGateway {
     try {
       const game = session.ensureGame({ decks, enforceDeckRules });
       session.clearDeckPicks();
-      this.#clearPresence(session.roomCode);
+      this.#presence.clear(session.roomCode);
       this.#subscribeSession(session);
       // Both picks are locked at this point, so the decks stop being secret:
       // the versus reveal goes out before the board it introduces.
@@ -1024,7 +698,7 @@ export default class SocketGateway {
     // to resolve its own picks.
     if (this.#starting.get(roomCode) === session) this.#starting.delete(roomCode);
 
-    this.#clearPresence(roomCode);
+    this.#presence.clear(roomCode);
 
     // An abandoned session keeps no connections: without this it could still
     // broadcast into live sockets.

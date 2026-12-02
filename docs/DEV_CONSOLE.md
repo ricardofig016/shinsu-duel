@@ -95,7 +95,8 @@ A query promise settles exactly once: with its result, with the refusal that nam
 | `server/game/actions/debug/Debug*Action.js`    | One class per command, each delegating to the owning service.    |
 | `server/game/net/debugQueries.js`             | Query kinds and their read-only projections.                     |
 | `server/game/net/eventFirehose.js`            | The dev-room event streamer.                                     |
-| `server/game/net/socketGateway.js`            | Gating, identity stamping, and the console's inbound paths.      |
+| `server/game/net/DevConsoleGateway.js`        | Gating, identity stamping, and the console's inbound paths.      |
+| `server/game/net/socketGateway.js`            | Routes the console's messages; performs the restart.             |
 | `public/game/debugConsole.js`                 | `window.debug` and its socket connection.                        |
 | `public/game/debugOutput.js`                  | Output formatting and the card index behind `debug.card`.        |
 | `public/game/debugRequests.js`                | Query bookkeeping: request ids, settle-once, and the timeout.     |

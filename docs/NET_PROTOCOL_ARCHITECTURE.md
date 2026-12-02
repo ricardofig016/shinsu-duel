@@ -14,7 +14,12 @@ The layer lives in `server/game/net/` and has one job per module:
 | `SessionRegistry.js`  | Maps room codes to sessions; a session lives until its room finishes, a dev-room restart replaces it, or the process exits |
 | `roomSteps.js`        | The room's current step, and the address and document each step serves                |
 | `protocol.js`         | Owns every event name and payload builder; builders are pure                          |
-| `socketGateway.js`    | Binds Socket.IO to sessions; validates every inbound message                          |
+| `socketGateway.js`    | Binds Socket.IO to sessions; owns the connection flow, the player paths, the start, game over, and session drops |
+| `inboundGuards.js`    | Shared payload-shape predicates, refusal messages, and the seat and dev-room guards    |
+| `DevConsoleGateway.js` | Validates and gates the four `debug-*` messages; reaches the gateway only through injected callbacks |
+| `BotSeats.js`         | Owns each bot room's bot seat: assembles, reassembles on restart, releases on finish  |
+| `SeatPresence.js`     | Owns the pre-game presence grace windows                                               |
+| `sessionStart.js`     | Resolves a session's start plan: re-validated decks, the bot deck, the versus reveal   |
 | `eventBridge.js`      | Forwards engine events that must reach a player outside the action cycle              |
 | `eventFirehose.js`    | Streams compact engine event lines to a dev room's seats                              |
 | `debugQueries.js`     | The dev console's read-only queries and their projections                             |
@@ -143,12 +148,12 @@ Identity comes from the express-session username, and only a name that still has
 
 ## Dev Console
 
-The four `debug-*` inbound messages are refused in any room whose code is not a dev room (`isDevRoomCode`), before the session is read. In a dev room they move through the same seat and state guards as player input, then diverge by intent:
+`DevConsoleGateway.js` validates the four `debug-*` inbound messages and refuses them in any room whose code is not a dev room (`isDevRoomCode`), before the session is read. The gateway constructs it with three callbacks (`broadcastState`, `answerGameOver`, `restartSession`), so the console never holds the gateway or its state. In a dev room the messages move through the same seat and state guards as player input (`inboundGuards.js`), then diverge by intent:
 
 - **Mutations** (`debug-action`) are stamped `source: "debug"` and `requestedBy` and run through `processAction`, so the revision, the per-seat broadcast, the Logger, and the replay artifact all see them as engine actions. The seat a command acts on travels in `data.username` and is validated against the session's seats before the engine sees it; a command with no target seat carries no `username` field, and the action's own schema refuses one that is missing.
 - **Queries** (`debug-query`) call a read-only projection from `debugQueries.js` and answer the sender with `debug-result`, echoing the request id. They bump nothing and record nothing, which is what keeps a replay artifact the length of the mutations actually applied. A refused query is answered with `game-error`, not with a result, and the refusal echoes the request id it refuses so the console settles that query alone.
 - **The firehose toggle** (`debug-firehose`) flips a session flag. A dev room's `eventFirehose.js` subscription streams one compact `debug-event` line per root engine event to both seats while the flag is on; it is on by default and carries no game state. The stream belongs to the game: it opens with the root events the game emitted before the subscription could exist (the engine announces its own start from inside its constructor), and a connection that attaches while the stream is running is sent the lines produced so far before it follows live.
-- **The restart** (`debug-restart`) replaces the game rather than mutating it: the gateway unsubscribes the session's streamers, cancels a start still resolving for it, takes its connections away, drops it through `SessionRegistry.remove`, and attaches every connection to a fresh session for the same room, which broadcasts the deck-selection progress. The abandoned session keeps no connections and can never create a game, so it cannot broadcast into the room that replaced it.
+- **The restart** (`debug-restart`) replaces the game rather than mutating it: once the console has gated it, the gateway's `restartSession` unsubscribes the session's streamers, cancels a start still resolving for it, takes its connections away, drops it through `SessionRegistry.remove`, and attaches every connection to a fresh session for the same room, which broadcasts the deck-selection progress. The abandoned session keeps no connections and can never create a game, so it cannot broadcast into the room that replaced it.
 
 The command surface the console exposes for these messages, and what each command records, is documented in `DEV_CONSOLE.md`.
 
@@ -229,9 +234,9 @@ The board takes its drop targets from the server's placement data, never from a 
 
 A bot opponent occupies a seat like any other occupant and needs no socket. The bot system lives in `server/bots/` and is documented in [BOTS](BOTS.md); the net layer's part of the contract:
 
-- the gateway assembles one bot seat per bot room (`createBotSeat`) and attaches its controller — a `send(event, payload)` connection — to the bot's seat,
+- the gateway's `BotSeats` owner assembles one bot seat per bot room (`createBotSeat`), reassembles it on a dev-room restart, and stops and releases it when the room finishes; the gateway attaches its controller — a `send(event, payload)` connection — to the bot's seat,
 - the controller submits every move through the gateway's validated paths (`submitAction` / `submitDecision`), which stamp identity, validate shape, and deliver rejections back through the bot's own `send`,
-- the bot's deck is never a stored pick: `#resolveStart` resolves it through the room's deck method at start time, against the human seat's pick.
+- the bot's deck is never a stored pick: `resolveSessionStart` (`sessionStart.js`) resolves it through the room's deck method at start time, against the human seat's pick.
 
 Because delivery is connection-agnostic in `GameSession`, a seat can hold a browser tab and a bot connection at the same time. A room record declares its opponent (`opponent: "bot"` with a `bot` spec naming the playstyle and deck method); a bot room is full once its creator has joined, and a bot room's session forms on the human's connection with both usernames already known.
 
