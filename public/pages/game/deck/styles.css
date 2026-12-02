@@ -23,6 +23,12 @@
   box-shadow: 0 0 0 1px var(--gold-dim);
 }
 
+/* The deck table needs more room than the shared pre-game panel width, or the
+   table squeezes its fan column below its declared width. */
+.pregame-panel {
+  width: min(64rem, 100%);
+}
+
 #deck-table {
   width: 100%;
 }
