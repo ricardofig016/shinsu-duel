@@ -13,16 +13,10 @@ import HwayeomsaEngine from "./attributes/HwayeomsaEngine.js";
 import JeonsulsaEngine from "./attributes/JeonsulsaEngine.js";
 import AbilityRegistry from "./registries/abilityRegistry.js";
 import KeywordResolver from "./services/KeywordResolver.js";
-import ModifierService from "./services/ModifierService.js";
 import * as IdFactory from "./IdFactory.js";
 import EVT from "./EventCatalog.js";
 import cards from "../data/cards.json" with { type: "json" };
-import conditions from "../data/conditions.json" with { type: "json" };
 import positions from "../data/positions.json" with { type: "json" };
-import traitsSource from "../data/traits.json" with { type: "json" };
-import attributesSource from "../data/attributes.json" with { type: "json" };
-import affiliationsSource from "../data/affiliations.json" with { type: "json" };
-import { getAttributes, getConditions, getTraits } from "./displayCatalogs.js";
 import GameClock from "./GameClock.js";
 import EventBus from "./EventBus.js";
 import ModifierStack, { getModifierCounter } from "./ModifierStack.js";
@@ -30,29 +24,10 @@ import createActionRegistry from "./registries/actionRegistry.js";
 import Logger from "./Logger.js";
 import Card from "./Card.js";
 import { isTestCard } from "../utils/test-card.js";
-import { switchDestinations } from "./placement.js";
-
-/**
- * Explicit lifecycle state for the game engine.
- *
- * IDLE       — no pending decisions; accepting player actions and normal
- *              event flow.
- * RESOLVING  — one or more pending decisions exist; player actions are
- *              blocked; the game is waiting for a human choice before
- *              continuing resolution.
- */
-export const ResolutionState = Object.freeze({
-  IDLE: "idle",
-  RESOLVING: "resolving",
-});
-
-/** Maximum nested pending decision depth before the engine rejects
- *  re-entrancy as a probable infinite loop. */
-const MAX_RESOLUTION_DEPTH = 16;
-
-/** Sentinel key for a repeat_play with no card name — "the next card you
- *  play" applies to any card. Card names are never `*`. */
-const WILDCARD_REPEAT_KEY = "*";
+import PendingDecisions, { ResolutionState } from "./PendingDecisions.js";
+import PlayTracking from "./PlayTracking.js";
+import { projectClientState } from "./ClientProjection.js";
+import { createSnapshot, serializeState } from "./StateSerialization.js";
 
 export default class GameState {
   // game settings
@@ -158,28 +133,13 @@ export default class GameState {
     // summon; the injectable catalog keeps production and tests aligned.
     this._attributeRegistry.register("jeonsulsa", new JeonsulsaEngine(this.eventBus, this.cards));
 
-    // Barrier tracking (reset on round start)
-    this._barrierUsedThisRound = new Set();
-
-    // Units that have used an ability this round (for `modify_keyword` `first`).
-    this._abilitiesUsedThisRound = new Set();
+    this._playTracking = new PlayTracking();
 
     // Equipment-scoped triggered-effect subscriptions (equipmentId → unsubscribe).
     this._equipmentTriggerSubscriptions = new Map();
 
     // Unit lookup index (O(1) by id)
     this._unitIndex = new Map();
-
-    // Track cards played per player per round for "first card" requirements
-    this._cardsPlayedThisRound = new Map();
-
-    // Track skills played per player for the whole game (evolution counters).
-    // Game-long and cumulative: it is never cleared mid-game.
-    this._skillsPlayedThisGame = new Map();
-
-    // Pending repeat_play queues: username → Map<cardName, remaining plays>.
-    // "The next time you play X, play it N more times" (turn-scoped).
-    this._repeatPlays = new Map();
 
     // Injectable RNG for deterministic random behavior (Blinded, etc.)
     if (!options.rng || typeof options.rng.next !== "function" || typeof options.rng.getState !== "function") {
@@ -198,12 +158,12 @@ export default class GameState {
     this.roundEndOnTurnEnd = false;
     this.gameOver = null; // { winner, reason }
 
-    // ── Pending decision lifecycle ──────────────────────────────────────
-    this._resolutionState = ResolutionState.IDLE;
-    this._resolutionDepth = 0;
-    this._isExecutingResolution = false;
-    this.pendingDecision = null;
-    this._pendingDecisions = []; // LIFO stack for nested pending decisions
+    this._decisions = new PendingDecisions({
+      eventBus: this.eventBus,
+      logger: this.logger,
+      findUnit: (unitId) => this._findUnit(unitId),
+      usernames: this.usernames,
+    });
 
     // initialize game state
     this.playerStates = {
@@ -277,7 +237,7 @@ export default class GameState {
     this.eventBus.on(EVT.GAME_DECK_EMPTY, ({ username, owner }) => {
       const loser = username || owner;
       if (!loser || this.gameOver) return;
-      this.gameOver = { winner: this.#getOpponentUsername(loser), reason: "deck exhausted" };
+      this.gameOver = { winner: this.opponentOf(loser), reason: "deck exhausted" };
       this.eventBus.emit(EVT.GAME_OVER, this.gameOver);
     }, { phase: "execute" });
 
@@ -285,15 +245,13 @@ export default class GameState {
     this.eventBus.on(EVT.GAME_LIGHTHOUSES_DEPLETED, ({ owner, loser }) => {
       const defeatedPlayer = owner || loser;
       if (!defeatedPlayer || this.gameOver) return;
-      this.gameOver = { winner: this.#getOpponentUsername(defeatedPlayer), reason: "lighthouses depleted" };
+      this.gameOver = { winner: this.opponentOf(defeatedPlayer), reason: "lighthouses depleted" };
       this.eventBus.emit(EVT.GAME_OVER, this.gameOver);
     }, { phase: "execute" });
 
-    // Round start: reset barriers, card-play tracking, combat slots
+    // Round start: reset per-round play tracking and combat slots
     this.eventBus.on(EVT.ROUND_START, () => {
-      this._barrierUsedThisRound.clear();
-      this._cardsPlayedThisRound.clear();
-      this._abilitiesUsedThisRound.clear();
+      this._playTracking.resetRound();
       for (const username of this.usernames) {
         CombatSlotService.resetAll(this.playerStates[username]);
       }
@@ -318,9 +276,8 @@ export default class GameState {
       this._globalRuleRegistry?.reconcile(this);
     }, { phase: "execute" });
 
-    // Turn end: clear pending repeat_play queues (they are turn-scoped).
     this.eventBus.on(EVT.TURN_END, () => {
-      this._repeatPlays.clear();
+      this._playTracking.resetTurn();
     }, { phase: "execute" });
   }
 
@@ -436,256 +393,16 @@ export default class GameState {
     return pool.slice(0, GameState.INIT_DECK_SIZE);
   }
 
-  #filterYouState(username) {
-    const playerState = this.playerStates[username];
-    if (!playerState)
-      throw new Error(`Player ${username} not found\nAvailable players: ${this.usernames.join(", ")}`);
-
-    let passButtonText = username;
-    if (username === this.currentTurn) {
-      // if the previous opponent passed in the current round, passing will end the round
-      // we inform the player of this
-      passButtonText = this.roundEndOnTurnEnd ? "End Round" : "Pass Turn";
-    }
-
-    return {
-      combatSlotCodes: playerState.combatSlotCodes,
-      combatSlots: playerState.combatSlots,
-      deckSize: playerState.deck.length,
-      discardSize: playerState.discard?.length ?? 0,
-      lighthouses: playerState.lighthouses,
-      shinheuhSlot: playerState.shinheuhSlot ? { ...playerState.shinheuhSlot } : null,
-      fireCharges: playerState.fireCharges ?? 0,
-      pendingDecision: this.pendingDecision && this.pendingDecision.owner === username
-        ? {
-            decisionId: this.pendingDecision.decisionId,
-            type: this.pendingDecision.type,
-            candidates: this.pendingDecision.candidates,
-            minChoices: this.pendingDecision.minChoices,
-            maxChoices: this.pendingDecision.maxChoices,
-            lockedIds: this.pendingDecision.lockedIds,
-          }
-        : null,
-      field: {
-        frontline: playerState.field.frontline.map((unit) => this.#projectOwnUnit(unit, username, playerState)),
-        backline: playerState.field.backline.map((unit) => this.#projectOwnUnit(unit, username, playerState)),
-      },
-      hand: playerState.hand.map((card) => this.#projectCard(card, username)),
-      shinsu: playerState.shinsu,
-      username: playerState.username,
-      passButton: {
-        isEnabled: username === this.currentTurn,
-        text: passButtonText,
-      },
-    };
+  /** The per-seat client view; see `ClientProjection.js`. */
+  getClientState(username) {
+    return projectClientState(this, username);
   }
 
-  /**
-   * A seat's own field unit: the public projection plus what only its owner
-   * acts on — its granted abilities and the positions a `switch-position-action`
-   * accepts right now. A Rooted unit or a spent departure slot (RULES.md
-   * §Combat Slots 6) admits none; otherwise every other printed position whose
-   * line has room (§Battlefield 7).
-   */
-  #projectOwnUnit(unit, username, playerState) {
-    const canLeave =
-      !this.modifierStack.has(unit.id, "condition", "rooted") &&
-      CombatSlotService.isAvailable(playerState, unit.placedPositionCode);
-    return {
-      ...this.#projectPublicUnit(unit, username),
-      grantedAbilities: this.#getGrantedAbilities(unit.id),
-      switchDestinations: canLeave ? switchDestinations(unit, this.constructor.positions, playerState.field) : [],
-    };
-  }
-  /**
-   * Project a unit's runtime-granted abilities (e.g. from equipment via
-   * `grant_ability`) into client-addressable objects. Each entry uses the
-   * ability's canonical code from the AbilityRegistry.
-   */
-  #getGrantedAbilities(unitId) {
-    return this._abilityRegistry.getGranted(unitId)
-      .map((entry) => ({ abilityCode: entry.code, ability: entry.ability, sourceId: entry.sourceId }));
-  }
-
-  /**
-   * Project the conditions active on a unit with their effective magnitude
-   * from the ModifierStack, so clients can render stacks (e.g. "Poisoned 3").
-   * Each view carries the condition catalog's name, prose, numeric flag, and
-   * icon path; the prose arrives as compiled display segments, so a condition
-   * tooltip keeps its inline links. The numeric flag gates the number: only a
-   * numeric condition's magnitude is a value a player reads, so a non-numeric
-   * condition never shows one. Unknown keys degrade to their raw key so a
-   * catalog drift surfaces in the UI instead of crashing the projection.
-   */
-  #getConditionViews(unitId) {
-    const conditionViews = getConditions();
-    return [...this.modifierStack.getActiveKeys(unitId, "condition")].map((key) => {
-      const entry = conditionViews[key] ?? conditions[key];
-      return {
-        key,
-        magnitude: this.modifierStack.getEffective(unitId, "condition", key),
-        numeric: entry?.numeric === true,
-        name: entry?.name ?? key,
-        description: entry?.description ?? null,
-        iconPath: conditions[key] ? `/assets/icons/${conditions[key].iconPath}` : null,
-      };
-    });
-  }
-
-  /**
-   * Project the traits active on a unit with their effective value from the
-   * ModifierStack, so a client can render the number a numeric trait carries
-   * (e.g. "Resilient 3") next to its icon. Each view carries the trait
-   * catalog's name, prose, numeric flag, and icon path; the prose arrives as
-   * compiled display segments, so a trait tooltip keeps its inline links, and
-   * a trait the unit gained at runtime projects exactly like a printed one.
-   * Unknown keys degrade to their raw key, like conditions.
-   */
-  #getTraitViews(unitId) {
-    const traitViews = getTraits();
-    return [...this.modifierStack.getActiveKeys(unitId, "trait")].map((key) => {
-      const entry = traitViews[key] ?? traitsSource[key];
-      return {
-        key,
-        value: this.modifierStack.getEffective(unitId, "trait", key),
-        numeric: entry?.numeric === true,
-        name: entry?.name ?? key,
-        description: entry?.description ?? null,
-        iconPath: traitsSource[key] ? `/assets/icons/${traitsSource[key].iconPath}` : null,
-      };
-    });
-  }
-
-  /**
-   * Project a field unit's engine-derived public state. Both seat views use
-   * this one projection, so a unit's derived readout cannot differ by viewer;
-   * the seat's own view adds only `grantedAbilities`, and the nested card view
-   * (the field address of a card) is projected for that seat.
-   *
-   * `keywords` is the shared `KeywordResolver` answer, so the keywords a seat
-   * reads are the keywords the engine acts on. Affiliations and attributes
-   * carry the codes the ModifierStack grants the unit on top of the ones its
-   * card prints, because those are the codes the engine's requirement checks
-   * see (a printed code is already on the card view and is not repeated).
-   *
-   * @param {object} unit
-   * @param {string} [seat] the viewer whose cost the nested card resolves for
-   */
-  #projectPublicUnit(unit, seat = null) {
-    return {
-      ...unit.toSanitizedObject(),
-      card: seat ? this.#projectCard(unit.card, seat) : unit.card.toSanitizedObject(),
-      equipmentAttachments: (unit.equipmentAttachments || []).map((card) => card.name),
-      conditions: this.#getConditionViews(unit.id),
-      traits: this.#getTraitViews(unit.id),
-      keywords: [...this.effectiveKeywords(unit.id)],
-      runtimeAffiliations: this.#getRuntimeAffiliationViews(unit),
-      runtimeAttributes: this.#getRuntimeAttributeViews(unit),
-    };
-  }
-
-  /**
-   * Project a card for the seat that plays it, with the cost the engine will
-   * charge that seat, through `ModifierService.getEffectiveCost` — the single
-   * cost authority for play, deploy, and equip. Both addresses of a card (the
-   * hand card and a field unit's nested card) go through this helper, so a
-   * player reads the same number wherever the card appears.
-   */
-  #projectCard(card, username) {
-    return {
-      ...card.toSanitizedObject(),
-      effectiveCost: ModifierService.getEffectiveCost(card, username, this),
-    };
-  }
-
-  /**
-   * Catalog-backed views for codes the engine derived at runtime. The entry
-   * uses the projected catalog's shape, exactly as `#getTraitViews` does, so a
-   * consumer renders a granted code like a printed one; an unknown code
-   * degrades to its raw key instead of crashing the projection.
-   */
-  #getCodeViews(entries, iconDirectory) {
-    return entries.map(([code, entry, source]) => ({
-      ...(entry ?? {}),
-      key: code,
-      name: entry?.name ?? code,
-      iconPath: source[code] ? `/assets/icons/${iconDirectory}/${code}.png` : null,
-    }));
-  }
-
-  /**
-   * Affiliations the ModifierStack granted a unit, in the order the stack
-   * reports them, limited to codes its card does not already print.
-   */
-  #getRuntimeAffiliationViews(unit) {
-    const printed = new Set(Object.keys(unit.card?.affiliations || {}));
-    const codes = [...this.modifierStack.getActiveKeys(unit.id, "affiliation")]
-      .filter((code) => !printed.has(code));
-    return this.#getCodeViews(
-      codes.map((code) => [code, affiliationsSource[code], affiliationsSource]),
-      "affiliations"
-    );
-  }
-
-  /**
-   * Attributes the ModifierStack granted a unit, limited to codes its card
-   * does not already print. Attribute prose carries compiled display segments
-   * on the projected catalog entry, so a tooltip keeps its inline links.
-   */
-  #getRuntimeAttributeViews(unit) {
-    const printed = new Set(unit.card?.attributes || []);
-    const catalog = getAttributes();
-    const codes = [...this.modifierStack.getActiveKeys(unit.id, "attribute")]
-      .filter((code) => !printed.has(code));
-    return this.#getCodeViews(
-      codes.map((code) => [code, catalog[code], attributesSource]),
-      "attributes"
-    );
-  }
-
-  #getOpponentUsername(username) {
+  /** The other player of this two-player game. */
+  opponentOf(username) {
     const opponent = this.usernames.find((u) => u !== username);
     if (!opponent) throw new Error(`Opponent for ${username} not found.`);
     return opponent;
-  }
-
-  #filterOpponentState(username) {
-    const opponentState = this.playerStates[this.#getOpponentUsername(username)];
-    // The opponent's hand stays face down, and a card a peek revealed is a
-    // card view like any other: it carries no cost resolved for this viewer.
-    const hand = opponentState.hand.map((card) => {
-      if (card.visible) return card.toSanitizedObject();
-      else return {};
-    });
-
-    return {
-      combatSlotCodes: opponentState.combatSlotCodes,
-      combatSlots: opponentState.combatSlots,
-      deckSize: opponentState.deck.length,
-      lighthouses: opponentState.lighthouses,
-      shinheuhSlot: opponentState.shinheuhSlot ? { ...opponentState.shinheuhSlot } : null,
-      field: {
-        frontline: opponentState.field.frontline.map((unit) => this.#projectPublicUnit(unit)),
-        backline: opponentState.field.backline.map((unit) => this.#projectPublicUnit(unit)),
-      },
-      hand: hand,
-      shinsu: opponentState.shinsu,
-      username: opponentState.username,
-      passButton: {
-        isEnabled: false, // opponent's pass button is always disabled
-        text: opponentState.username, // always displays the opponent's username
-      },
-    };
-  }
-
-  getClientState(username) {
-    return {
-      round: this.round,
-      currentTurn: this.currentTurn,
-      gameOver: this.gameOver ? { ...this.gameOver } : null,
-      you: this.#filterYouState(username),
-      opponent: this.#filterOpponentState(username),
-    };
   }
 
   endTurn(isPassAction = false) {
@@ -719,7 +436,7 @@ export default class GameState {
    */
   endRoundNow() {
     if (this.gameOver) throw new Error("The game is over.");
-    if (this._resolutionState !== ResolutionState.IDLE) {
+    if (this.hasUnresolvedDecisions()) {
       throw new Error("A player decision must be resolved before the round can end.");
     }
     this.#endRound();
@@ -792,12 +509,12 @@ export default class GameState {
    * resolution pipeline.
    */
   hasUnresolvedDecisions() {
-    return this._resolutionState === ResolutionState.RESOLVING;
+    return this._decisions.state === ResolutionState.RESOLVING;
   }
 
   processAction(action) {
     if (this.gameOver) throw new Error("The game is over.");
-    if (this._resolutionState !== ResolutionState.IDLE) {
+    if (this.hasUnresolvedDecisions()) {
       throw new Error("A player decision must be resolved before another action.");
     }
 
@@ -835,30 +552,7 @@ export default class GameState {
 
   /** Add FIFO work that must run after the current decision resolves. */
   appendPendingDecisionContinuation(continuation) {
-    if (!this.pendingDecision) {
-      continuation();
-      return;
-    }
-    this.pendingDecision.continuations.push(continuation);
-  }
-
-  /**
-   * Run a decision's continuation queue in FIFO order. A continuation that
-   * creates a new pending decision (e.g. a deferred sequence step that itself
-   * needs a target choice) suspends the queue: the remaining continuations are
-   * moved onto the new decision and run only once it resolves, so an action's
-   * completion never runs ahead of a nested choice.
-   */
-  _runContinuations(decision) {
-    while (decision.continuations.length > 0) {
-      const next = decision.continuations.shift();
-      next();
-      if (this.pendingDecision && this.pendingDecision !== decision) {
-        this.pendingDecision.continuations.push(...decision.continuations);
-        decision.continuations.length = 0;
-        return;
-      }
-    }
+    this._decisions.appendContinuation(continuation);
   }
 
   /**
@@ -889,176 +583,14 @@ export default class GameState {
     this._unitIndex.delete(unitId);
   }
 
-  /**
-   * Create a lightweight state snapshot for the Logger.
-   */
+  /** The Logger's flat diff view; see `StateSerialization.js`. */
   _createSnapshot() {
-    const snap = { round: this.round, currentTurn: this.currentTurn, gameOver: this.gameOver };
-    for (const username of this.usernames) {
-      const p = this.playerStates[username];
-      if (!p) continue;
-      snap[username] = {
-        lighthouses: p.lighthouses?.amount,
-        shinsu: { ...p.shinsu },
-        handSize: p.hand?.length ?? 0,
-        deckSize: p.deck?.length ?? 0,
-        discardSize: p.discard?.length ?? 0,
-        combatSlots: { ...p.combatSlots },
-        shinheuhSlot: p.shinheuhSlot ? { ...p.shinheuhSlot } : null,
-        fireCharges: p.fireCharges ?? 0,
-        frontline: p.field?.frontline?.map((u) => ({
-          id: u.id,
-          name: u.card?.name,
-          hp: u.currentHp,
-          maxHp: u.card?.maxHp,
-          position: u.placedPositionCode,
-          chosenPositionCode: u.chosenPositionCode,
-          equipmentAttachments: (u.equipmentAttachments || []).map((card) => card.name),
-          conditions: [...this.modifierStack.getActiveKeys(u.id, "condition")],
-          traits: [...this.modifierStack.getActiveKeys(u.id, "trait")],
-          grantedAbilities: this._abilityRegistry.getGranted(u.id).map((e) => e.code),
-        })) ?? [],
-        backline: p.field?.backline?.map((u) => ({
-          id: u.id,
-          name: u.card?.name,
-          hp: u.currentHp,
-          maxHp: u.card?.maxHp,
-          position: u.placedPositionCode,
-          chosenPositionCode: u.chosenPositionCode,
-          equipmentAttachments: (u.equipmentAttachments || []).map((card) => card.name),
-          conditions: [...this.modifierStack.getActiveKeys(u.id, "condition")],
-          traits: [...this.modifierStack.getActiveKeys(u.id, "trait")],
-          grantedAbilities: this._abilityRegistry.getGranted(u.id).map((e) => e.code),
-        })) ?? [],
-      };
-    }
-    return snap;
+    return createSnapshot(this);
   }
 
-  /**
-   * Complete, deterministic serialization of the authoritative game state.
-   *
-   * Unlike `_createSnapshot()` (a flat, cheap diff view), this captures every
-   * piece of state required to replay a game: ordered zone contents, full
-   * modifier and granted-ability dumps, pending-decision metadata, ID/RNG/clock
-   * counters, and round-tracking sets. All Map/Set iterations are sorted so
-   * identical states serialize to identical JSON.
-   *
-   * @returns {object} JSON-safe deterministic state.
-   */
+  /** The complete deterministic serialization replay uses; see `StateSerialization.js`. */
   toSerializedState() {
-    const serializeCard = (card) => ({
-      cardId: card.cardId,
-      id: card.id,
-      costReduction: card.costReduction ?? 0,
-      visible: card.visible ?? false,
-    });
-
-    // Hand cards carry the equipment a `retain_equipment` bearer kept from its
-    // last deployment, so replay assertions observe the attachments while the
-    // card waits in hand.
-    const serializeHandCard = (card) => ({
-      ...serializeCard(card),
-      retainedEquipment: (card.retainedEquipment || [])
-        .map((c) => ({ cardId: c.cardId, id: c.id }))
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    });
-
-    const serializeUnit = (unit) => ({
-      id: unit.id,
-      cardId: unit.card?.cardId,
-      currentHp: unit.currentHp,
-      placedPositionCode: unit.placedPositionCode,
-      chosenPositionCode: unit.chosenPositionCode,
-      owner: unit.owner,
-      equipmentAttachments: (unit.equipmentAttachments || [])
-        .map((c) => ({ cardId: c.cardId, id: c.id }))
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    });
-
-    const players = {};
-    for (const username of this.usernames) {
-      const p = this.playerStates[username];
-      if (!p) continue;
-      const combatSlots = {};
-      for (const code of Object.keys(p.combatSlots || {}).sort()) {
-        combatSlots[code] = { ...p.combatSlots[code] };
-      }
-      players[username] = {
-        deck: (p.deck || []).map(serializeCard),
-        hand: (p.hand || []).map(serializeHandCard),
-        discard: (p.discard || []).map(serializeCard),
-        startingDeck: p.startingDeck || [],
-        lighthouses: p.lighthouses ? { amount: p.lighthouses.amount, max: p.lighthouses.max } : null,
-        shinsu: p.shinsu ? { normalSpent: p.shinsu.normalSpent, normalAvailable: p.shinsu.normalAvailable, recharged: p.shinsu.recharged } : null,
-        combatSlots,
-        shinheuhSlot: p.shinheuhSlot ? { available: p.shinheuhSlot.available, used: p.shinheuhSlot.used } : null,
-        fireCharges: p.fireCharges ?? 0,
-        frontline: (p.field?.frontline || []).map(serializeUnit),
-        backline: (p.field?.backline || []).map(serializeUnit),
-      };
-    }
-
-    const pending = this.pendingDecision
-      ? {
-          decisionId: this.pendingDecision.decisionId,
-          owner: this.pendingDecision.owner,
-          type: this.pendingDecision.type,
-          candidates: this.pendingDecision.candidates.map(({ id, name, hp }) => ({ id, name, hp })),
-          minChoices: this.pendingDecision.minChoices,
-          maxChoices: this.pendingDecision.maxChoices,
-          lockedIds: this.pendingDecision.lockedIds,
-        }
-      : null;
-
-    // Map-backed state serializes in the engine's insertion order, which is
-    // itself deterministic (queues are cleared and re-appended in play order).
-    // Canonicalizing the order here would desynchronize the serialization from
-    // the diff-based replay reconstruction, which rebuilds keys in event order.
-    const cardsPlayed = {};
-    for (const [username, count] of this._cardsPlayedThisRound.entries()) {
-      cardsPlayed[username] = count;
-    }
-
-    const skillsPlayed = {};
-    for (const [username, count] of this._skillsPlayedThisGame.entries()) {
-      skillsPlayed[username] = count;
-    }
-
-    const repeatPlays = {};
-    for (const username of this._repeatPlays.keys()) {
-      const entries = {};
-      for (const [cardName, count] of this._repeatPlays.get(username).entries()) {
-        entries[cardName] = count;
-      }
-      repeatPlays[username] = entries;
-    }
-
-    return {
-      roomCode: this.roomCode,
-      usernames: [...this.usernames],
-      round: this.round,
-      currentTurn: this.currentTurn,
-      roundEndOnTurnEnd: this.roundEndOnTurnEnd,
-      gameOver: this.gameOver,
-      resolutionState: this._resolutionState,
-      resolutionDepth: this._resolutionDepth,
-      isExecutingResolution: this._isExecutingResolution,
-      players,
-      modifiers: this.modifierStack.toSerializedState(),
-      grantedAbilities: this._abilityRegistry.toSerializedState(),
-      pendingDecision: pending,
-      pendingDecisionStackDepth: this._pendingDecisions.length,
-      counters: IdFactory.getCounters(),
-      modifierCounter: getModifierCounter(),
-      clock: this._clock.peek(),
-      rng: typeof this._rng?.getState === "function" ? this._rng.getState() : null,
-      barrierUsedThisRound: [...this._barrierUsedThisRound].sort(),
-      abilitiesUsedThisRound: [...this._abilitiesUsedThisRound].sort(),
-      cardsPlayedThisRound: cardsPlayed,
-      skillsPlayedThisGame: skillsPlayed,
-      repeatPlays,
-    };
+    return serializeState(this);
   }
 
   /**
@@ -1076,27 +608,14 @@ export default class GameState {
     return LighthouseService.modify(this, username, amount);
   }
 
-  /**
-   * Record a card play for "first card this round" requirement tracking.
-   */
+  /** Record a card play for "first card this round" requirement tracking. */
   recordCardPlayed(username) {
-    const count = this._cardsPlayedThisRound.get(username) || 0;
-    this._cardsPlayedThisRound.set(username, count + 1);
+    this._playTracking.recordCardPlayed(username);
   }
 
-  /**
-   * Record a skill play for game-long evolution counters.
-   */
-  recordSkillPlayed(username) {
-    const count = this._skillsPlayedThisGame.get(username) || 0;
-    this._skillsPlayedThisGame.set(username, count + 1);
-  }
-
-  /**
-   * Number of skills the player has played this game.
-   */
-  getSkillsPlayedThisGame(username) {
-    return this._skillsPlayedThisGame.get(username) || 0;
+  /** Number of cards the player has played this round. */
+  getCardsPlayedThisRound(username) {
+    return this._playTracking.getCardsPlayedThisRound(username);
   }
 
   /**
@@ -1104,27 +623,31 @@ export default class GameState {
    * played N skills this game"). Cumulative across the whole game.
    */
   recordSkillPlayed(username) {
-    const count = this._skillsPlayedThisGame.get(username) || 0;
-    this._skillsPlayedThisGame.set(username, count + 1);
+    this._playTracking.recordSkillPlayed(username);
   }
 
-  /**
-   * Number of skills the player has played this game.
-   */
+  /** Number of skills the player has played this game. */
   getSkillsPlayedThisGame(username) {
-    return this._skillsPlayedThisGame.get(username) || 0;
+    return this._playTracking.getSkillsPlayedThisGame(username);
   }
 
-  /**
-   * Mark that `unitId` used an ability this round (for `modify_keyword` `first`).
-   */
+  /** Mark that `unitId` used an ability this round (for `modify_keyword` `first`). */
   markAbilityUsed(unitId) {
-    this._abilitiesUsedThisRound.add(unitId);
+    this._playTracking.markAbilityUsed(unitId);
   }
 
   /** Whether `unitId` has already used an ability this round. */
   hasUsedAbilityThisRound(unitId) {
-    return this._abilitiesUsedThisRound.has(unitId);
+    return this._playTracking.hasUsedAbilityThisRound(unitId);
+  }
+
+  /**
+   * Spend `unitId`'s Barrier for this round: it negates the first damage the
+   * unit takes each round.
+   * @returns {boolean} true when this call spent it, false when it was already spent.
+   */
+  consumeBarrier(unitId) {
+    return this._playTracking.consumeBarrier(unitId);
   }
 
   /**
@@ -1166,10 +689,7 @@ export default class GameState {
    * Turn-scoped; cleared on turn end.
    */
   queueRepeatPlay(username, cardName, amount) {
-    if (!this._repeatPlays.has(username)) this._repeatPlays.set(username, new Map());
-    const byName = this._repeatPlays.get(username);
-    const key = cardName ? String(cardName).toLowerCase() : WILDCARD_REPEAT_KEY;
-    byName.set(key, (byName.get(key) || 0) + amount);
+    this._playTracking.queueRepeatPlay(username, cardName, amount);
   }
 
   /**
@@ -1179,14 +699,7 @@ export default class GameState {
    * @returns {number} the number of extra plays queued (0 if none).
    */
   consumeRepeatPlays(username, cardName) {
-    const byName = this._repeatPlays.get(username);
-    if (!byName) return 0;
-    const key = String(cardName).toLowerCase();
-    const named = byName.get(key) || 0;
-    const wildcard = byName.get(WILDCARD_REPEAT_KEY) || 0;
-    byName.delete(key);
-    byName.delete(WILDCARD_REPEAT_KEY);
-    return named + wildcard;
+    return this._playTracking.consumeRepeatPlays(username, cardName);
   }
 
   /**
@@ -1211,196 +724,37 @@ export default class GameState {
     return player.fireCharges;
   }
 
-  /**
-   * Create and publish a pending decision, transitioning the game into
-   * RESOLVING state. Nested decisions (a decision created while another
-   * is already pending) are stacked LIFO — the newest is always resolved
-   * first.
-   *
-   * Re-entrancy is capped at MAX_RESOLUTION_DEPTH to prevent infinite
-   * decision loops.
-   */
-  createPendingDecision({ owner, type, candidates, minChoices = 1, maxChoices = minChoices, resolve, lockedIds = [], unitId = null }) {
-    if (this._resolutionDepth >= MAX_RESOLUTION_DEPTH) {
-      throw new Error(
-        `Maximum nested pending decision depth (${MAX_RESOLUTION_DEPTH}) exceeded. ` +
-        "Check for infinite decision loops in resolution callbacks."
-      );
-    }
-    if (!this.usernames.includes(owner)) throw new Error("Decision owner must be a game player.");
-    if (!Array.isArray(candidates) || candidates.length < minChoices) {
-      throw new Error("Not enough valid candidates for the requested decision.");
-    }
-
-    const decision = {
-      decisionId: IdFactory.decisionId(),
-      owner,
-      type,
-      candidates: candidates.map((candidate) => {
-        const { id, name, hp, ...extra } = candidate;
-        // Track whether each candidate is a real game unit so we can
-        // reject choices for units destroyed while the decision was pending.
-        // Non-unit candidates (e.g. card selections) carry `_isUnit: false`.
-        const isUnit = Boolean(this._findUnit(id));
-        return { id, name, hp, ...extra, _isUnit: isUnit };
-      }),
-      minChoices,
-      maxChoices,
-      lockedIds: [...lockedIds],
-      // Internal lifecycle binding: which unit's choice this is, so a unit
-      // leaving play can cancel its own pending decisions. Never serialized.
-      unitId,
-      resolve,
-      continuations: [],
-    };
-
-    // If a decision is already pending, push current to stack (LIFO).
-    // When called from within a resolve callback (_isExecutingResolution),
-    // the current decision is being resolved and will be cleaned up by the
-    // resolveDecision finally block — don't double-stack it.
-    if (this.pendingDecision && !this._isExecutingResolution) {
-      this._pendingDecisions.push(this.pendingDecision);
-    }
-    this.pendingDecision = decision;
-    this._resolutionState = ResolutionState.RESOLVING;
-    this._resolutionDepth++;
-
-    this.eventBus.emit(EVT.DECISION_PENDING, {
-      decisionId: decision.decisionId,
-      owner,
-      type,
-      candidates: decision.candidates,
-      minChoices,
-      maxChoices,
-      lockedIds: decision.lockedIds,
-    });
-    return decision.decisionId;
+  /** The active pending decision, or null. Read-only; see `PendingDecisions.js`. */
+  get pendingDecision() {
+    return this._decisions.active;
   }
 
   /**
-   * Resolve the currently pending player decision.
-   *
-   * This method is NOT re-entrant: calling resolveDecision from within
-   * a decision's resolve callback or continuation is rejected. Nested
-   * decisions must use createPendingDecision instead.
+   * Create and publish a pending decision, transitioning the game into
+   * RESOLVING. A decision created while another is pending is stacked LIFO.
+   * @returns {string} the new decision's id
    */
-  resolveDecision({ decisionId, choices, username } = {}) {
-    if (this._isExecutingResolution) {
-      throw new Error(
-        "Cannot resolve a decision from within a resolution callback. " +
-        "Use createPendingDecision for nested decisions."
-      );
-    }
-    const pending = this.pendingDecision;
-    if (!pending) throw new Error("There is no pending decision.");
-    if (username && username !== pending.owner) throw new Error("Only the decision owner may resolve it.");
-    if (decisionId !== pending.decisionId) throw new Error("Decision ID does not match the pending decision.");
-    if (!Array.isArray(choices)) throw new Error("Decision choices must be an array.");
-    if (choices.length < pending.minChoices || choices.length > pending.maxChoices) {
-      throw new Error("Invalid number of selected choices.");
-    }
-    if (new Set(choices).size !== choices.length) throw new Error("Decision choices must be unique.");
+  createPendingDecision(spec) {
+    return this._decisions.create(spec);
+  }
 
-    const candidateIds = new Set(pending.candidates.map((candidate) => candidate.id));
-    if (choices.some((choice) => !candidateIds.has(choice))) {
-      throw new Error("Decision contains an invalid candidate.");
-    }
-
-    // Engine-committed candidates (e.g. mandatory Taunt targets) are rendered
-    // pre-selected and are never part of the player's selection.
-    const lockedIdSet = new Set(pending.lockedIds ?? []);
-    if (choices.some((choice) => lockedIdSet.has(choice))) {
-      throw new Error("Decision choices must not include engine-committed targets.");
-    }
-
-    // Reject choices referencing units that were destroyed while the
-    // decision was pending. Only enforced for candidates that were real
-    // game units at decision-creation time.
-    const stale = choices.filter((id) => {
-      const candidate = pending.candidates.find((c) => c.id === id);
-      return candidate?._isUnit && !this._findUnit(id);
-    });
-    if (stale.length > 0) {
-      throw new Error(`Cannot select destroyed unit(s): ${stale.join(", ")}.`);
-    }
-
-    // Resolve the selected state first, then clear this decision before running
-    // continuations so a later effect may legitimately create its own choice.
-    this.logger.beginUserInput({ kind: "decision", payload: { decisionId, choices, username } });
-    try {
-      this._isExecutingResolution = true;
-      try {
-        pending.resolve?.(choices);
-      } finally {
-        this._isExecutingResolution = false;
-        // Only pop from the stack if the current decision is still the one
-        // being resolved (the resolve callback may have created a nested
-        // decision, which is now the active one).
-        if (this.pendingDecision === pending) {
-          this.pendingDecision = this._pendingDecisions.pop() || null;
-        }
-        this._resolutionDepth = Math.max(0, this._resolutionDepth - 1);
-        if (!this.pendingDecision) {
-          this._resolutionState = ResolutionState.IDLE;
-        }
-      }
-
-      // Run continuations while NOT in the execution guard so continuations
-      // that produce new pending decisions (via createPendingDecision) work.
-      this._runContinuations(pending);
-
-      this.eventBus.emit(EVT.DECISION_RESOLVED, { decisionId, owner: pending.owner, type: pending.type, choices });
-
-      // If a stacked decision is now active, re-notify the client.
-      if (this.pendingDecision) {
-        this.eventBus.emit(EVT.DECISION_PENDING, {
-          decisionId: this.pendingDecision.decisionId,
-          owner: this.pendingDecision.owner,
-          type: this.pendingDecision.type,
-          candidates: this.pendingDecision.candidates,
-          minChoices: this.pendingDecision.minChoices,
-          maxChoices: this.pendingDecision.maxChoices,
-          lockedIds: this.pendingDecision.lockedIds,
-        });
-      }
-
-      this.logger.endUserInput({ ok: true });
-    } catch (error) {
-      this.logger.endUserInput({ ok: false, error });
-      throw error;
-    }
+  /**
+   * Resolve the active decision with a validated selection. Not re-entrant:
+   * nested decisions use `createPendingDecision` instead.
+   */
+  resolveDecision(submission) {
+    this._decisions.resolve(submission);
   }
 
   /**
    * Cancel pending decisions matching `predicate` without running their
-   * resolve callbacks or continuations. Used when the source of a decision
-   * leaves play — e.g. a landmark destroyed while its `position_selection`
-   * choice is still pending must not keep the game blocked on a choice whose
-   * source is gone, and resolving it later must not resurrect the landmark's
-   * rules.
-   *
-   * The active decision is popped first, then matching stacked decisions are
-   * dropped; the next stacked decision (if any) becomes active again.
+   * resolve callbacks or continuations. Used when a decision's source leaves
+   * play, e.g. a landmark destroyed while its `position_selection` is open.
    *
    * @param {(decision: object) => boolean} predicate
    * @returns {number} the number of decisions cancelled
    */
   cancelPendingDecisions(predicate) {
-    if (typeof predicate !== "function") return 0;
-    let removed = 0;
-    // Pop every matching decision from the top of the stack — the active
-    // decision first, then any stacked one that matches.
-    while (this.pendingDecision && predicate(this.pendingDecision)) {
-      this.pendingDecision = this._pendingDecisions.pop() || null;
-      removed++;
-    }
-    const kept = this._pendingDecisions.filter((d) => !predicate(d));
-    removed += this._pendingDecisions.length - kept.length;
-    this._pendingDecisions = kept;
-    if (removed > 0) {
-      this._resolutionDepth = Math.max(0, this._resolutionDepth - removed);
-      if (!this.pendingDecision) this._resolutionState = ResolutionState.IDLE;
-    }
-    return removed;
+    return this._decisions.cancel(predicate);
   }
 }

@@ -104,8 +104,7 @@ const REQUIREMENT_CHECKS = {
   },
 
   first_card_this_round(req, ctx) {
-    const count = ctx.gameState._cardsPlayedThisRound?.get(ctx.username) || 0;
-    if (count > 0) {
+    if (ctx.gameState.getCardsPlayedThisRound(ctx.username) > 0) {
       throw new Error("Requirement not met: must be the first card you play this round");
     }
   },

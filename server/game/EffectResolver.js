@@ -147,8 +147,8 @@ function resolveSequence(effect, context, gameState, extra) {
  *
  * Steps run through a pending-decision continuation rather than inline in the
  * decision's resolve callback, so a nested subset choice is created in
- * continuation context and GameState's `_runContinuations` re-targets the
- * action's completion (end-turn) onto that nested choice.
+ * continuation context and `PendingDecisions` re-targets the action's
+ * completion (end-turn) onto that nested choice.
  */
 function resolveSharedSequence(effect, context, gameState, extra) {
   const descriptor = effect.targets;

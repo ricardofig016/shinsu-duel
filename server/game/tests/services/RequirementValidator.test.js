@@ -289,14 +289,21 @@ describe("RequirementValidator", () => {
   // ── first_card_this_round ─────────────────────────────────────────────────
 
   test("first_card_this_round — passes when no cards played", () => {
-    game._cardsPlayedThisRound.set("Alice", 0);
+    expect(() =>
+      RequirementValidator.validate([firstCard()], { gameState: game, username: "Alice" })
+    ).not.toThrow();
+  });
+
+  test("first_card_this_round — passes when only the opponent played a card", () => {
+    game.recordCardPlayed("Bob");
     expect(() =>
       RequirementValidator.validate([firstCard()], { gameState: game, username: "Alice" })
     ).not.toThrow();
   });
 
   test("first_card_this_round — throws when cards already played", () => {
-    game._cardsPlayedThisRound.set("Alice", 2);
+    game.recordCardPlayed("Alice");
+    game.recordCardPlayed("Alice");
     expect(() =>
       RequirementValidator.validate([firstCard()], { gameState: game, username: "Alice" })
     ).toThrow(/first card/i);

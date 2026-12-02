@@ -43,18 +43,9 @@ export default class DealDamageHandler extends BaseHandler {
     // Barrier: negate first damage each round
     const barrierMods = modStack.getModifiers(targetId, "trait")
       .filter((m) => m.key === "barrier" && m.disabledCount === 0);
-    if (barrierMods.length > 0) {
-      // Check if barrier was already used this round
-      const barrierUsed = gameState._barrierUsedThisRound?.has(targetId);
-      if (!barrierUsed) {
-        // Track barrier usage
-        if (!gameState._barrierUsedThisRound) {
-          gameState._barrierUsedThisRound = new Set();
-        }
-        gameState._barrierUsedThisRound.add(targetId);
-        damage = 0;
-        context.emitChild(EVT.BARRIER_ABSORBED, { targetId, originalAmount: amount });
-      }
+    if (barrierMods.length > 0 && gameState.consumeBarrier(targetId)) {
+      damage = 0;
+      context.emitChild(EVT.BARRIER_ABSORBED, { targetId, originalAmount: amount });
     }
 
     // Resilient: reduce incoming damage

@@ -4,18 +4,20 @@ import GameClock from "../../GameClock.js";
 import ModifierStack from "../../ModifierStack.js";
 import DealDamageHandler from "../../handlers/DealDamageHandler.js";
 import EVT from "../../EventCatalog.js";
+import PlayTracking from "../../PlayTracking.js";
 
 describe("DealDamageHandler", () => {
-  let clock, bus, stack, gameState, handler;
+  let clock, bus, stack, tracking, gameState, handler;
 
   beforeEach(() => {
     clock = new GameClock();
     bus = new EventBus(clock);
     stack = new ModifierStack(bus, clock);
     handler = new DealDamageHandler();
+    tracking = new PlayTracking();
     gameState = {
       modifierStack: stack,
-      _barrierUsedThisRound: new Set(),
+      consumeBarrier: (unitId) => tracking.consumeBarrier(unitId),
       _findUnit: (id) => gameState._units[id],
       _units: {
         "Unit#1": { currentHp: 5, card: { maxHp: 5 }, isAlive: () => gameState._units["Unit#1"].currentHp > 0 },
@@ -72,6 +74,25 @@ describe("DealDamageHandler", () => {
 
     bus.emit("Test"); // Second hit — no Barrier
     expect(gameState._units["Unit#1"].currentHp).toBe(3);
+  });
+
+  test("Barrier absorbs again after the round resets", () => {
+    stack.apply({
+      sourceId: "Card#1", sourceType: "unit",
+      targetId: "Unit#1", type: "trait", key: "barrier", value: 1,
+    });
+    const absorbed = [];
+    bus.on(EVT.BARRIER_ABSORBED, (p) => absorbed.push(p.targetId), { phase: "post" });
+    bus.on("Test", (p, ctx) => handler.execute({ sourceId: "Unit#Enemy", targetId: "Unit#1", amount: 1 }, ctx, gameState), { phase: "execute" });
+
+    bus.emit("Test");
+    bus.emit("Test");
+    expect(gameState._units["Unit#1"].currentHp).toBe(4);
+
+    tracking.resetRound();
+    bus.emit("Test");
+    expect(gameState._units["Unit#1"].currentHp).toBe(4);
+    expect(absorbed).toEqual(["Unit#1", "Unit#1"]);
   });
 
   test("Resilient reduces incoming damage", () => {

@@ -64,9 +64,16 @@ describe.each([1, 3, 10, 25])("core rules at round %i", (round) => {
     expect(bobState.deckSize).toBe(expectedDeckSize);
   });
 
-  test("getOpponentUsername returns correct opponent", () => {
+  test("opponentOf returns the other player and the opponent view uses it", () => {
+    expect(game.opponentOf(firstPlayer)).toBe(secondPlayer);
+    expect(game.opponentOf(secondPlayer)).toBe(firstPlayer);
     expect(game.getClientState(firstPlayer).opponent.username).toBe(secondPlayer);
     expect(game.getClientState(secondPlayer).opponent.username).toBe(firstPlayer);
+  });
+
+  test("pendingDecision is read-only", () => {
+    expect(() => { "use strict"; game.pendingDecision = { decisionId: "forged" }; }).toThrow(TypeError);
+    expect(game.pendingDecision).toBeNull();
   });
 
   test("opponent view exposes combat slot availability", () => {

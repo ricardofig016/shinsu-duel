@@ -9,11 +9,15 @@
  *  - Continuation chains across resolution boundaries
  */
 
-import GameState, { ResolutionState } from "../../GameState.js";
+import GameState from "../../GameState.js";
+import { ResolutionState } from "../../PendingDecisions.js";
 import SeededRng from "../../utils/SeededRng.js";
 import { createLegalDeck, cards } from "../utils.js";
 
 const players = ["Alice", "Bob"];
+
+// The resolution lifecycle as the engine publishes it in its serialized state.
+const resolution = (game) => game.toSerializedState();
 
 function createGame() {
   return new GameState("TEST", players, {
@@ -29,8 +33,8 @@ describe("Resolution lifecycle state model", () => {
 
   test("starts in IDLE state", () => {
     const game = createGame();
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
-    expect(game._resolutionDepth).toBe(0);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionDepth).toBe(0);
     expect(game.hasUnresolvedDecisions()).toBe(false);
   });
 
@@ -42,8 +46,8 @@ describe("Resolution lifecycle state model", () => {
       candidates: [{ id: "U1", name: "Target", hp: 3 }],
       resolve: () => {},
     });
-    expect(game._resolutionState).toBe(ResolutionState.RESOLVING);
-    expect(game._resolutionDepth).toBe(1);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.RESOLVING);
+    expect(resolution(game).resolutionDepth).toBe(1);
     expect(game.hasUnresolvedDecisions()).toBe(true);
   });
 
@@ -56,8 +60,8 @@ describe("Resolution lifecycle state model", () => {
       resolve: () => {},
     });
     game.resolveDecision({ decisionId: id, choices: ["U1"] });
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
-    expect(game._resolutionDepth).toBe(0);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionDepth).toBe(0);
     expect(game.hasUnresolvedDecisions()).toBe(false);
   });
 
@@ -74,12 +78,12 @@ describe("Resolution lifecycle state model", () => {
       resolve: () => {},
     });
 
-    expect(game._resolutionDepth).toBe(2);
+    expect(resolution(game).resolutionDepth).toBe(2);
 
     game.resolveDecision({ decisionId: topId, choices: ["U3"] });
 
-    expect(game._resolutionState).toBe(ResolutionState.RESOLVING);
-    expect(game._resolutionDepth).toBe(1);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.RESOLVING);
+    expect(resolution(game).resolutionDepth).toBe(1);
     expect(game.hasUnresolvedDecisions()).toBe(true);
   });
 
@@ -94,9 +98,9 @@ describe("Resolution lifecycle state model", () => {
       resolve: () => {},
     });
 
-    expect(game._resolutionState).toBe(ResolutionState.RESOLVING);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.RESOLVING);
     game.resolveDecision({ decisionId: id, choices: [] });
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
     expect(game.hasUnresolvedDecisions()).toBe(false);
   });
 
@@ -114,7 +118,7 @@ describe("Resolution lifecycle state model", () => {
     expect(() => game.resolveDecision({ decisionId: id, choices: ["U1"] }))
       .toThrow(/engine-committed targets/);
     game.resolveDecision({ decisionId: id, choices: ["U2"] });
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
   });
 
   // -----------------------------------------------------------------------
@@ -131,7 +135,7 @@ describe("Resolution lifecycle state model", () => {
         resolve: () => {},
       });
     }
-    expect(game._resolutionDepth).toBe(16);
+    expect(resolution(game).resolutionDepth).toBe(16);
 
     // 17th should throw
     expect(() => game.createPendingDecision({
@@ -151,16 +155,16 @@ describe("Resolution lifecycle state model", () => {
         resolve: () => {},
       }));
     }
-    expect(game._resolutionDepth).toBe(5);
+    expect(resolution(game).resolutionDepth).toBe(5);
 
     // Resolve all in LIFO order
     for (let i = 4; i >= 0; i--) {
       game.resolveDecision({ decisionId: ids[i], choices: [`U${i}`] });
-      expect(game._resolutionDepth).toBe(i);
+      expect(resolution(game).resolutionDepth).toBe(i);
     }
 
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
-    expect(game._resolutionDepth).toBe(0);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionDepth).toBe(0);
   });
 
   // -----------------------------------------------------------------------
@@ -221,10 +225,10 @@ describe("Resolution lifecycle state model", () => {
     // Compare string values rather than object identity since IDs are sequential.
     expect(game.pendingDecision).not.toBeNull();
     expect(game.pendingDecision.decisionId).toBe(String(nestedId));
-    expect(game._resolutionDepth).toBe(1); // outer drained, nested is current
+    expect(resolution(game).resolutionDepth).toBe(1); // outer drained, nested is current
 
     game.resolveDecision({ decisionId: nestedId, choices: ["U3"] });
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
   });
 
   // -----------------------------------------------------------------------
@@ -295,7 +299,7 @@ describe("Resolution lifecycle state model", () => {
     });
     let stateInContinuation = null;
     game.appendPendingDecisionContinuation(() => {
-      stateInContinuation = game._resolutionState;
+      stateInContinuation = resolution(game).resolutionState;
     });
 
     game.resolveDecision({ decisionId: id, choices: ["U1"] });
@@ -304,7 +308,7 @@ describe("Resolution lifecycle state model", () => {
     // transitions to IDLE before continuations execute so they see a
     // clean state.
     expect(stateInContinuation).toBe(ResolutionState.IDLE);
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
   });
 
   test("multiple continuations execute in FIFO order", () => {
@@ -331,7 +335,7 @@ describe("Resolution lifecycle state model", () => {
 
   test("resolveDecision throws when called in IDLE state", () => {
     const game = createGame();
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
     expect(() => game.resolveDecision({ decisionId: "none", choices: ["x"] }))
       .toThrow(/no pending decision/);
   });
@@ -345,11 +349,11 @@ describe("Resolution lifecycle state model", () => {
       resolve: () => {},
     });
     game.resolveDecision({ decisionId: id, choices: ["U1"] });
-    expect(game._resolutionDepth).toBe(0);
+    expect(resolution(game).resolutionDepth).toBe(0);
 
     // Resolving again (which throws) shouldn't affect depth
-    // because the guard checks _pendingDecision first
-    expect(game._resolutionDepth).toBe(0);
+    // because the guard checks for an active decision first
+    expect(resolution(game).resolutionDepth).toBe(0);
   });
 
   test("state consistency after error in resolve callback", () => {
@@ -364,13 +368,13 @@ describe("Resolution lifecycle state model", () => {
     expect(() => game.resolveDecision({ decisionId: id, choices: ["U1"] }))
       .toThrow("resolve failure");
 
-    // The _isExecutingResolution guard must be released even on error
-    expect(game._isExecutingResolution).toBe(false);
+    // The re-entrancy guard must be released even on error
+    expect(resolution(game).isExecutingResolution).toBe(false);
 
     // The decision stack must be cleaned up even when the resolve callback
     // throws — a buggy callback shouldn't leave the game stuck in RESOLVING.
     expect(game.pendingDecision).toBeNull();
-    expect(game._resolutionState).toBe(ResolutionState.IDLE);
-    expect(game._resolutionDepth).toBe(0);
+    expect(resolution(game).resolutionState).toBe(ResolutionState.IDLE);
+    expect(resolution(game).resolutionDepth).toBe(0);
   });
 });

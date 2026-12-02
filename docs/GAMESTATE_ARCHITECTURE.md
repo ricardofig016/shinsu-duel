@@ -30,6 +30,15 @@ A `choose_position` landmark stores its selected code on `unit.chosenPositionCod
 
 Each service owns one resource; nothing outside the service mutates it. See `SERVICE_LAYER_ARCHITECTURE.md` for the full contract.
 
+`GameState` is the single public boundary for game-state operations. Four modules beside it hold parts of its implementation, and `GameState` exposes each operation as its own one-line method, so callers never reach into them:
+
+- `PendingDecisions.js` owns the active decision, the decision stack, the `ResolutionState`, depth, re-entrancy guard, and continuations (see [Pending Decisions](#pending-decisions)). Its event bus, logger, unit lookup, and player list are injected.
+- `PlayTracking.js` owns the play counters rules read: cards played this round, skills played this game, repeat plays, abilities used this round, and Barriers spent this round. `GameState` resets it on round start (`resetRound`) and turn end (`resetTurn`).
+- `ClientProjection.js` is the stateless per-seat view behind `getClientState` (see [Client Projection](#client-projection)).
+- `StateSerialization.js` builds `_createSnapshot()` and `toSerializedState()` (see [Snapshot Design](#snapshot-design)).
+
+`opponentOf(username)` returns the other player; the game-over handlers and the opponent projection use it.
+
 **Card catalog injection.** `GameState` resolves every card lookup (deck construction, `create_card`/`summon`/`transform` handlers, and the Hwayeomsa attribute engine) through an injectable catalog. The constructor accepts `options.cards`; when omitted it falls back to the compiled `server/data/cards.json`. Tests inject a stable fixture catalog (`server/game/tests/fixtures/cards.js`) so balance changes to shipped cards never affect implementation tests — only the catalog _contract_ (`schemas/compiled-cards.schema.json`) is shared.
 
 ---
@@ -70,9 +79,10 @@ Each player state has typed zones:
 | Disabled suppresses passives     | `PassiveManager` condition check                  |
 | Undying intercepts lethal damage | `unit:death:intent` before `unit:killed`          |
 | Card requirements                | `RequirementValidator` before cost deduction      |
-| First card this round            | `GameState._cardsPlayedThisRound` tracking        |
-| Skills played this game          | `GameState._skillsPlayedThisGame` tracking        |
-| Barrier resets per round         | `GameState` round start handler                   |
+| First card this round            | `PlayTracking`, read via `getCardsPlayedThisRound` |
+| Skills played this game          | `PlayTracking`, read via `getSkillsPlayedThisGame` |
+| Barrier once per round           | `DealDamageHandler` → `GameState.consumeBarrier`   |
+| Barrier resets per round         | `GameState` round start → `PlayTracking.resetRound` |
 | Shinsu max = round num           | `ShinsuService.reset`                             |
 | Recharged shinsu max 2           | `ShinsuService.reset`                             |
 | Equipment returns on death       | `LifecycleEngine.destroyUnit`                     |
@@ -86,9 +96,11 @@ Each player state has typed zones:
 
 Some effects and actions require a player choice mid-resolution (target selection, line-overflow destruction). `GameState.createPendingDecision()` publishes the choice and blocks further `processAction()` calls until `resolveDecision()` is called with a validated selection. A decision carries an optional `lockedIds` list — targets that are already committed (mandatory Taunt units, or a whole forced selection) and excluded from the player's own choices — surfaced to clients via `getClientState`, `toSerializedState`, and the `DECISION_PENDING` event. Target decisions are created even when the outcome is forced: a fully committed decision carries `minChoices: 0` and waits for a confirmation. Only random/Blinded selections resolve without a decision. `cancelPendingDecisions(predicate)` drops pending decisions whose source left play (a landmark destroyed while its position choice is open), discarding their resolve callbacks and continuations and restoring the next stacked decision, if any.
 
+`PendingDecisions` holds this lifecycle; `GameState`'s decision methods delegate to it. `gameState.pendingDecision` is a read-only getter for the active decision. Tests observe the resolution state, depth, and re-entrancy guard through `toSerializedState()` (`resolutionState`, `resolutionDepth`, `isExecutingResolution`).
+
 ### Resolution Lifecycle State
 
-The engine tracks an explicit `ResolutionState`:
+The engine tracks an explicit `ResolutionState` (exported from `PendingDecisions.js`):
 
 | State       | Meaning                                                       |
 | ----------- | ------------------------------------------------------------- |
@@ -162,7 +174,7 @@ LifecycleEngine.detachEquipment(gameState, unit, equipment?)
 
 ## Client Projection
 
-`getClientState(username)` builds the per-username view the net layer sends on every snapshot. It carries `round`, `currentTurn`, `gameOver`, and two seat projections:
+`getClientState(username)` builds the per-username view the net layer sends on every snapshot, through the stateless `projectClientState(gameState, username)` in `ClientProjection.js`. It carries `round`, `currentTurn`, `gameOver`, and two seat projections:
 
 - `you`: `combatSlotCodes` and `combatSlots` with their per-code status, `shinheuhSlot`, `deckSize` and `discardSize`, `lighthouses`, `fireCharges`, `hand` as full card views, `field` units carrying their granted abilities, `shinsu`, `username`, `passButton`, and `pendingDecision` when the viewer owns it (`decisionId`, `type`, `candidates`, `minChoices`, `maxChoices`, `lockedIds`).
 - `opponent`: `combatSlotCodes` and `combatSlots`, `shinheuhSlot`, `deckSize`, `lighthouses`, `field` units in the public projection with no granted abilities, `hand`, `shinsu`, `username`, and a `passButton` that is always disabled. Hand cards are empty objects unless the card is marked visible, and the opponent's pending decision is never included.
@@ -174,7 +186,7 @@ Field units are projected with the runtime state a client renders: instance id, 
 Derived readouts the engine itself acts on are projected rather than left for the consumer to re-derive:
 
 - `keywords` — the keyword code strings on the unit, from the shared `KeywordResolver` through `GameState.effectiveKeywords(unitId)`. The projection and the engine's own Free check are the same call, so the keywords a seat reads are the keywords the engine acts on; a `first: true` grant counts until the unit has used an ability this round.
-- `runtimeAffiliations` and `runtimeAttributes` — the codes the `ModifierStack` granted the unit, limited to those its card does not already print (a printed code is already on the card view), each in the projected catalog entry shape `#getTraitViews` uses.
+- `runtimeAffiliations` and `runtimeAttributes` — the codes the `ModifierStack` granted the unit, limited to those its card does not already print (a printed code is already on the card view), each in the projected catalog entry shape trait views use.
 - `deployLines` — where the card may deploy, from the shared deploy-line rule, beside the printed `positions` it is resolved from. The rule and the board slots built from it are documented in [Board Placement](./NET_PROTOCOL_ARCHITECTURE.md#board-placement).
 - `requirements` entries are `{ text, check }` — `text` the compiled display segments the card face already renders, `check` the same requirement node with `text` removed, so a requirement's `type` and its parameters (`position`, `side`, `affiliation`, `attribute`, `name`) are readable as data instead of parsed from prose.
 
@@ -188,7 +200,7 @@ Engine-committed decision candidates sit inside the candidates list: `lockedIds`
 
 ## Snapshot Design
 
-The engine exposes two capture functions to the Logger:
+The engine exposes two capture functions to the Logger. Both delegate to `StateSerialization.js`; each component that owns state serializes its own part (`ModifierStack`, `AbilityRegistry`, `PendingDecisions` for the resolution and pending-decision fields, `PlayTracking` for the round tracking), and `serializeState` assembles them in a fixed key order:
 
 1. **`_createSnapshot()`** — the flat, cheap diff view, called before/after every root event. It includes per unit:
    - Active conditions per unit (from ModifierStack)

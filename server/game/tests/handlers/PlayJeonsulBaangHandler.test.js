@@ -138,7 +138,7 @@ describe("PlayJeonsulBaangHandler", () => {
     runBaangPassive(game, conduit);
 
     expect(recordSpy).not.toHaveBeenCalled();
-    expect(game._cardsPlayedThisRound.get("Bob") ?? 0).toBe(0);
+    expect(game.getCardsPlayedThisRound("Bob")).toBe(0);
   });
 
   test("validate requires the Conduit unit", () => {

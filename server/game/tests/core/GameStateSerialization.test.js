@@ -24,6 +24,36 @@ describe("GameState.toSerializedState", () => {
     expect(snapshots.every((s) => s === first)).toBe(true);
   });
 
+  // Replay diffs and byte-for-byte comparisons depend on this exact key order.
+  test("emits top-level keys in a fixed order", () => {
+    const game = makeGame();
+    expect(Object.keys(game.toSerializedState())).toEqual([
+      "roomCode",
+      "usernames",
+      "round",
+      "currentTurn",
+      "roundEndOnTurnEnd",
+      "gameOver",
+      "resolutionState",
+      "resolutionDepth",
+      "isExecutingResolution",
+      "players",
+      "modifiers",
+      "grantedAbilities",
+      "pendingDecision",
+      "pendingDecisionStackDepth",
+      "counters",
+      "modifierCounter",
+      "clock",
+      "rng",
+      "barrierUsedThisRound",
+      "abilitiesUsedThisRound",
+      "cardsPlayedThisRound",
+      "skillsPlayedThisGame",
+      "repeatPlays",
+    ]);
+  });
+
   test("captures ordered zone contents and rng state", () => {
     IdFactory.resetAll();
     resetModifierCounter();
