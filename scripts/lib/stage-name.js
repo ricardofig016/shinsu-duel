@@ -8,7 +8,7 @@
  * numeral is the only link carrier — no other suffix form is recognized.
  *
  * Consumers:
- * - card-compile.js resolves `evolve:` targets and `evolvedFrom` back-references.
+ * - transformation-links.js resolves `evolve:` targets and `evolvedFrom` back-references.
  * - card-validate.js checks that stage-marked names have a resolvable parent.
  */
 

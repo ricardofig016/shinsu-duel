@@ -6,7 +6,8 @@
  * - card-validate.js enforces that each card's YAML file is named
  *   `<slug>.yml`, making the slug the enforced on-disk identity.
  * - card-create.js scaffolds new card files with the same rule.
- * - card-compile.js matches card artwork files named `<slug>.png`.
+ * - card-compile.js stamps each card's slug and matches artwork files named
+ *   `<slug>.png`; asset-checks.js reports artwork gaps and orphans.
  *
  * "Ha Yuri Zahard" → "ha_yuri_zahard"
  * "Woon's Hammer" → "woons_hammer"

@@ -82,7 +82,7 @@ Fixtures are **authored as YAML** in `tests/fixtures/yaml/{units,skills,equipmen
 - `requirements` as structured check objects with display `raw` (see the requirements grammar in `COMPILED_CARD_DSL.md`).
 - `evolve:` / `ignition:` as structured trigger objects with display `raw`, exactly like real cards.
 
-Run `npm run compile:fixtures` to normalize and schema-validate them through the real compiler (`scripts/compile-fixtures.js` reuses `compileCard`/`cleanCompiled`/`resolveEvolve*`/`resolveIgnite*` from `card-compile.js`) and regenerate `tests/fixtures/cards.json`. **Never hand-edit the compiled JSON** — the compiler is the single path from YAML source to artifact.
+Run `npm run compile:fixtures` to normalize and schema-validate them through the real compiler (`scripts/compile-fixtures.js` reuses `compileCard`/`cleanCompiled` from `scripts/lib/compile-card.js` and `resolveEvolve*`/`resolveIgnite*` from `scripts/lib/transformation-links.js`) and regenerate `tests/fixtures/cards.json`. **Never hand-edit the compiled JSON** — the compiler is the single path from YAML source to artifact.
 
 The same run writes the test-owned shared-catalog copy to `tests/fixtures/catalog-copy.json` (and its mention index to `catalog-mentions.json`), so suites never read `server/data/compiled/`. Shared catalog copy is authored against the shipped pool, so the fixture compile resolves it with the fixture pool first and the shipped pool as fallback; fixture card text likewise resolves fixture-first. `tests/utils.js` registers that artifact through `setCompiledCatalogCopy`, which is what every card view, condition projection, and catalog route in the suite then serves.
 
@@ -147,5 +147,5 @@ One deliberate deviation from `card-compile.js`:
 | `server/game/tests/fixtures/cards.js`                 | Thin importer of `cards.json` + `byName`          |
 | `server/game/tests/fixtures/FixtureCardAudit.test.js` | Fixture contract/audit gate                       |
 | `scripts/compile-fixtures.js`                         | Fixture compiler (`npm run compile:fixtures`)     |
-| `scripts/card-compile.js`                             | Shared compiler primitives (reused by fixtures)   |
+| `scripts/lib/compile-*.js`, `scripts/lib/transformation-links.js` | Shared compiler primitives (reused by fixtures)   |
 | `schemas/compiled-cards.schema.json`                  | The compiled contract fixtures must satisfy       |

@@ -2,7 +2,7 @@ import dslCatalog from "../../../../schemas/dsl-catalog.json" with { type: "json
 import sourceSchema from "../../../../schemas/card.schema.json" with { type: "json" };
 import compiledSchema from "../../../../schemas/compiled-cards.schema.json" with { type: "json" };
 
-import { compileNode } from "../../../../scripts/card-compile.js";
+import { compileNode } from "../../../../scripts/lib/compile-nodes.js";
 
 // The catalog is the canonical DSL inventory; the two JSON Schemas stay
 // explicit, hand-edited files. These tests are the coupling: any discriminator

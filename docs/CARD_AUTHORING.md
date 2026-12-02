@@ -21,7 +21,7 @@ Read the listed files **in order**. Each task needs a different subset; you rare
 
 1. [`docs/COMPILED_CARD_DSL.md`](./COMPILED_CARD_DSL.md) — the node/field grammar for the effect you are changing.
 2. The card's own YAML in [`data/cards/`](../data/cards/) plus its nearest structural neighbor.
-3. [`scripts/card-compile.js`](../scripts/card-compile.js) — normalization rules (code mapping, cross-refs, cardId assignment) that constrain how you author.
+3. The compiler rules that constrain how you author: code mapping in [`scripts/lib/compile-normalize.js`](../scripts/lib/compile-normalize.js) and [`scripts/lib/compile-card.js`](../scripts/lib/compile-card.js), evolve/ignite cross-refs in [`scripts/lib/transformation-links.js`](../scripts/lib/transformation-links.js), cardId assignment in [`scripts/card-compile.js`](../scripts/card-compile.js).
 
 ### Modify an existing rule / mechanic
 

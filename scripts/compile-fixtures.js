@@ -11,16 +11,14 @@ import { createPoolLinkRegistry } from "./lib/card-link-registry.js";
 import { stampRelatedCards } from "./lib/card-relations.js";
 import { serializeArtifact } from "./lib/compiled-catalog.js";
 import { buildCatalogMentions, packageCatalogMentions } from "./lib/catalog-mentions.js";
+import { cleanCompiled, compileCard } from "./lib/compile-card.js";
+import { compileSharedCatalogCopy, shippedLinkRegistry } from "./lib/compile-link-registry.js";
 import {
-  compileCard,
-  compileSharedCatalogCopy,
-  cleanCompiled,
   resolveEvolveInto,
   resolveEvolvedFrom,
   resolveIgniteInto,
   resolveIgnitedFrom,
-  shippedLinkRegistry,
-} from "./card-compile.js";
+} from "./lib/transformation-links.js";
 
 /**
  * Compiles the test-owned fixture catalog.

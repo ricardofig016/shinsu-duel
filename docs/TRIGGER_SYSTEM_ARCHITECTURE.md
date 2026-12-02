@@ -10,7 +10,7 @@ The trigger system has two layers:
 
 | Layer        | Location                                        | Purpose                                                          |
 | ------------ | ----------------------------------------------- | ---------------------------------------------------------------- |
-| **Compiler** | `scripts/card-compile.js` `resolveEvolveInto()` / `resolveIgniteInto()` | Validates structured trigger objects and resolves the stage target |
+| **Compiler** | `scripts/lib/transformation-links.js` `resolveEvolveInto()` / `resolveIgniteInto()` | Validates structured trigger objects and resolves the stage target |
 | **Runtime**  | `server/game/services/TriggerManager.js`        | Maps typed trigger objects to EventBus subscriptions              |
 
 **Critical design constraint:** triggers are authored as structured objects in YAML (the same grammar passives use — see the trigger grammar in `docs/COMPILED_CARD_DSL.md`); no layer parses prose. An unknown trigger `type` fails compilation at its own source path, which forces explicit modeling of every trigger type.
@@ -89,7 +89,7 @@ This ordering is verified by the DFS-ordering tests in `server/game/tests/integr
 
 ## Compiler Integration
 
-`resolveEvolveInto()` and `resolveIgniteInto()` in `scripts/card-compile.js` consume the structured `evolve:` / `ignition:` trigger objects, validating each `type` against the DSL catalog and normalizing code-bearing fields (display positions, filters). Evolution triggers additionally require an `evolve:` field whose entries carry display `raw` text.
+`resolveEvolveInto()` and `resolveIgniteInto()` in `scripts/lib/transformation-links.js` consume the structured `evolve:` / `ignition:` trigger objects, validating each `type` against the DSL catalog and normalizing code-bearing fields (display positions, filters). Evolution triggers additionally require an `evolve:` field whose entries carry display `raw` text.
 
 **Adding a new transformation trigger:**
 

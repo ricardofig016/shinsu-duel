@@ -12,7 +12,7 @@ A landmark's `rules` are not passives. `GlobalRuleRegistry` registers, queries, 
 
 | Layer        | Location                                 | Purpose                                        |
 | ------------ | ---------------------------------------- | ---------------------------------------------- |
-| **Compiler** | `scripts/card-compile.js`                | Validates/normalizes structured passive nodes  |
+| **Compiler** | `scripts/lib/compile-nodes.js`           | Validates/normalizes structured passive nodes  |
 | **Runtime**  | `server/game/services/PassiveManager.js` | Subscribes the compiled effect to its trigger's event |
 
 ---
