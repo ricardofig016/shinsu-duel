@@ -101,11 +101,9 @@ const copyCount = (slug) => state.cards.filter((card) => card === slug).length;
 const refreshPoolCard = (slug) => {
   const refs = state.pool.cards.get(slug);
   if (!refs) return;
-  const limit = copyLimitView(state.cards, slug, activeLimits());
-  refs.badge.innerText = state.dev ? `${limit.count}` : limit.label;
+  const limit = copyLimitView(state.cards, slug, state.limits);
+  refs.badge.innerText = limit.label;
   refs.badge.classList.toggle("has-copies", limit.count > 0);
-  refs.minus.disabled = limit.count === 0;
-  refs.plus.disabled = !state.dev && limit.reached;
 };
 
 const refreshPoolCards = () => {
@@ -116,22 +114,10 @@ const decoratePoolCard = (element, view) => {
   const bar = document.createElement("div");
   bar.classList.add("pool-card-bar");
 
-  const minus = document.createElement("button");
-  minus.type = "button";
-  minus.classList.add("deck-card-button");
-  minus.innerText = "−";
-  minus.addEventListener("click", () => removeCard(view.slug));
-
-  const plus = document.createElement("button");
-  plus.type = "button";
-  plus.classList.add("deck-card-button");
-  plus.innerText = "+";
-  plus.addEventListener("click", () => addCard(view.slug));
-
   const badge = document.createElement("span");
   badge.classList.add("pool-copy-badge");
 
-  bar.append(minus, plus, badge);
+  bar.append(badge);
   element.appendChild(bar);
 
   element.addEventListener("click", (event) => {
@@ -140,7 +126,7 @@ const decoratePoolCard = (element, view) => {
     addCard(view.slug);
   });
 
-  state.pool.cards.set(view.slug, { badge, plus, minus });
+  state.pool.cards.set(view.slug, { badge });
   refreshPoolCard(view.slug);
 };
 
