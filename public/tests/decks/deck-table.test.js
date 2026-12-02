@@ -158,8 +158,8 @@ describe("deckFanTransforms", () => {
 
   test("drops the outer cards below the center card", () => {
     const transforms = deckFanTransforms(3);
-    expect(transforms[0].transform).toContain("calc(-50% + 0.6rem))");
-    expect(transforms[2].transform).toContain("calc(-50% + 0.6rem))");
+    expect(transforms[0].transform).toContain("calc(-50% + 0.3rem))");
+    expect(transforms[2].transform).toContain("calc(-50% + 0.3rem))");
     expect(deckFanTransforms(3, { dropRem: 1 })[2].transform).toContain("calc(-50% + 1rem))");
   });
 
