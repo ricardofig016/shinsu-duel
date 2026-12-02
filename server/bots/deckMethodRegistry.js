@@ -10,6 +10,8 @@
 import MirrorDeckMethod from "./deckMethods/MirrorDeckMethod.js";
 import RandomOwnedDeckMethod from "./deckMethods/RandomOwnedDeckMethod.js";
 import GeneratedDeckMethod from "./deckMethods/GeneratedDeckMethod.js";
+import { DECK_METHODS } from "../../public/game/bots.js";
+import { assertImplementsRoster } from "./rosterContract.js";
 
 export function createDeckMethodRegistry() {
   const methods = new Map([
@@ -17,6 +19,7 @@ export function createDeckMethodRegistry() {
     ["random-owned", new RandomOwnedDeckMethod()],
     ["generated", new GeneratedDeckMethod()],
   ]);
+  assertImplementsRoster("deck method", [...methods.keys()], DECK_METHODS.map((method) => method.id));
 
   return {
     /**

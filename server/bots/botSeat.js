@@ -1,5 +1,5 @@
 import SeededRng from "../game/utils/SeededRng.js";
-import { getBot } from "./botCatalog.js";
+import { getBot } from "../../public/game/bots.js";
 import { createPlaystyleRegistry } from "./playstyleRegistry.js";
 import { createDeckMethodRegistry } from "./deckMethodRegistry.js";
 import BotSeatController from "./BotSeatController.js";
@@ -11,6 +11,18 @@ export const botPlaystyles = createPlaystyleRegistry();
 export const botDeckMethods = createDeckMethodRegistry();
 
 const BOT_SEED_SALT = 0x5f3759df;
+
+/**
+ * The username a bot seat plays under. It surfaces wherever a username does
+ * (the deck reveal, the turn banner, the winner line), so the prefix keeps it
+ * from ever being mistaken for a human account.
+ *
+ * @param {{ name: string }} bot a roster entry
+ * @returns {string} e.g. `[BOT] Drunk`
+ */
+export function botSeatName(bot) {
+  return `[BOT] ${bot.name}`;
+}
 
 /**
  * Derive a bot seat's rng seed from the room seed, deterministically. Bots
@@ -73,17 +85,18 @@ export function createBotSeat({ roomCode, spec, seed, opponentName, registry, su
     throw new TypeError("A bot seat needs a bot spec naming a known playstyle and deck method.");
   }
   const bot = getBot(spec_.bot);
+  const seatName = botSeatName(bot);
   const rng = new SeededRng(deriveBotSeed(seed));
   return {
     botId: bot.id,
-    seatName: bot.seatName,
+    seatName,
     deckMethodId: spec_.deckMethod,
     deckMethod: botDeckMethods.get(spec_.deckMethod),
     opponentName,
     rng,
     controller: new BotSeatController({
       roomCode,
-      seatName: bot.seatName,
+      seatName,
       playstyle: botPlaystyles.get(spec_.bot),
       rng,
       registry,

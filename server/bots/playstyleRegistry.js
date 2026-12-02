@@ -10,12 +10,15 @@
 
 import WhateverPlaystyle from "./playstyles/WhateverPlaystyle.js";
 import DrunkPlaystyle from "./playstyles/DrunkPlaystyle.js";
+import { BOTS } from "../../public/game/bots.js";
+import { assertImplementsRoster } from "./rosterContract.js";
 
 export function createPlaystyleRegistry() {
   const playstyles = new Map([
     ["whatever", new WhateverPlaystyle()],
     ["drunk", new DrunkPlaystyle()],
   ]);
+  assertImplementsRoster("playstyle", [...playstyles.keys()], BOTS.map((bot) => bot.id));
 
   return {
     /**

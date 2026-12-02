@@ -13,7 +13,7 @@ A bot opponent is a seat occupant with no socket. It is assembled from two indep
 | Playstyle       | `server/bots/playstyleRegistry.js` | how the seat behaves each turn |
 | Deck method     | `server/bots/deckMethodRegistry.js` | where the seat's deck comes from |
 
-The bot roster (`server/bots/botCatalog.js`) gives each playstyle its identity — a display name, the `[BOT]`-prefixed seat name a username slot renders, and a personality blurb. The play page mirrors both registries in `public/pages/play/bots.js` (the server stays the authority: `createRoom` refuses unknown ids); the client's pick travels in the room record as `{ opponent: "bot", bot: "<playstyle>", deckMethod: "<method>" }`.
+The bot roster (`public/game/bots.js`) is the single source of every bot's id, display name and blurb, and every deck method's id and label. It lives under `public/` so the play page and the server import the same module. Both registries check their ids against it when created (`assertImplementsRoster` in `server/bots/rosterContract.js`), so a bot or deck method listed without an implementation, or implemented without a listing, fails at server start. A bot seat plays under `botSeatName(bot)` (`[BOT] <name>`, in `server/bots/botSeat.js`). `createRoom` refuses unknown ids; the client's pick travels in the room record as `{ opponent: "bot", bot: "<playstyle>", deckMethod: "<method>" }`.
 
 The first playstyles and deck methods:
 

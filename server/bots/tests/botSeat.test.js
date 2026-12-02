@@ -1,5 +1,6 @@
 import SeededRng from "../../game/utils/SeededRng.js";
-import { createBotSeat, deriveBotSeed, parseBotSpec } from "../botSeat.js";
+import { BOTS } from "../../../public/game/bots.js";
+import { botSeatName, createBotSeat, deriveBotSeed, parseBotSpec } from "../botSeat.js";
 
 const assemble = (spec, seed = 7) =>
   createBotSeat({
@@ -35,6 +36,13 @@ describe("parseBotSpec", () => {
     ]) {
       expect(parseBotSpec(bad)).toBeNull();
     }
+  });
+});
+
+describe("botSeatName", () => {
+  test("prefixes every roster name so a bot seat never reads as a human account", () => {
+    for (const bot of BOTS) expect(botSeatName(bot)).toBe(`[BOT] ${bot.name}`);
+    expect(build({ bot: "drunk", deckMethod: "mirror" }).seatName).toBe("[BOT] Drunk");
   });
 });
 

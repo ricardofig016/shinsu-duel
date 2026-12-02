@@ -1,7 +1,7 @@
 import { loadComponent } from "/utils/component-util.js";
 import { authFetch } from "/utils/auth-redirect.js";
 import { roomPath } from "/game/steps.js";
-import { BOTS, DECK_METHODS, getBot } from "/pages/play/bots.js";
+import { BOTS, DECK_METHODS, getBot } from "/game/bots.js";
 
 const isValidRoomCode = (code) => {
   return typeof code === "string" && code.trim() !== "" && code !== "undefined" && code !== "null";
