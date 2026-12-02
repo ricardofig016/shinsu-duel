@@ -482,7 +482,12 @@ describe("buildRoundViewModel", () => {
   test("reports the round and whose turn it is", () => {
     const model = buildRoundViewModel({ round: 4, currentTurn: "Bob", you: { username: "Alice" } });
 
-    expect(model).toEqual({ round: 4, currentTurn: "Bob", isYourTurn: false });
+    expect(model).toEqual({ round: 4, normalShinsuCap: 4, currentTurn: "Bob", isYourTurn: false });
+  });
+
+  test("caps the normal shinsu at the maximum from round 10 on", () => {
+    const model = buildRoundViewModel({ round: 13, currentTurn: "Bob", you: { username: "Alice" } });
+    expect(model.normalShinsuCap).toBe(MAX_NORMAL_SHINSU);
   });
 
   test("marks your own turn", () => {

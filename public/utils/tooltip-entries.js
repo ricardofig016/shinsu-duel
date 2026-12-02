@@ -279,11 +279,14 @@ export const buildGroupMemberEntries = (groupType, members) => {
 };
 
 /**
- * Deck tooltip entries: the server-owned HUD copy with the live count filled
- * into its value slot. The count belongs to the viewer's board state, so it is
- * a render value like any other: the copy is compiled, the number is not.
+ * HUD tooltip entries: the entry's game lines, then its optional `description`
+ * in italic. `values` fills the lines' value slots (the deck's remaining
+ * count); the copy is compiled, the live numbers are render values.
+ *
+ * @param {{ texts?: Array, description?: object }|null} hudEntry glossary HUD entry
+ * @param {Record<string, number|string>|null} [values] value slots for the lines
  */
-export const buildDeckTooltipEntries = (count, deckEntry) =>
-  (deckEntry?.texts ?? [])
-    .map((line) => buildProseEntry(line, null, { count }))
-    .filter(Boolean);
+export const buildHudTooltipEntries = (hudEntry, values = null) => [
+  ...(hudEntry?.texts ?? []).map((line) => buildProseEntry(line, null, values)).filter(Boolean),
+  ...proseEntries(hudEntry?.description, null, "italic"),
+];

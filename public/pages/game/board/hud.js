@@ -3,10 +3,29 @@ import {
   buildRoundViewModel,
   buildShinsuViewModel,
 } from "/game/viewModels.js";
+import { addTooltip } from "/utils/component-util.js";
+import { buildHudTooltipEntries } from "/utils/tooltip-entries.js";
 
-export const renderRound = (state) => {
+/**
+ * The round tooltip's copy carries the round number, so it is replaced only
+ * when the round changes; the replaced one is released because its hover
+ * target stays on the page.
+ */
+let roundTooltip = null;
+
+const syncRoundTooltip = (indicator, { round, normalShinsuCap }, roundEntry) => {
+  if (roundTooltip?.round === round) return;
+  roundTooltip?.tooltip.release();
+  roundTooltip = null;
+  const entries = buildHudTooltipEntries(roundEntry, { round, shinsuCap: normalShinsuCap });
+  if (entries.length === 0) return;
+  roundTooltip = { round, tooltip: addTooltip(indicator, roundEntry.name, entries) };
+};
+
+export const renderRound = (state, glossary) => {
   const model = buildRoundViewModel(state);
   document.querySelector("#round-number").textContent = model.round;
+  syncRoundTooltip(document.querySelector("#round-indicator"), model, glossary?.hud?.round ?? null);
 };
 
 export const renderLighthouses = (state) => {

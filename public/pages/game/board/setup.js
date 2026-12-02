@@ -1,4 +1,5 @@
 import { addTooltip } from "/utils/component-util.js";
+import { buildHudTooltipEntries } from "/utils/tooltip-entries.js";
 import { buildCombatSlotViewModel, buildUnitViewModel } from "/game/viewModels.js";
 import {
   buildEquipEquipmentAction,
@@ -35,7 +36,7 @@ export const setupBoard = async ({ glossary, store, emitAction, emitDecision }) 
       addTooltip(
         lighthouseContainer.querySelector("img"),
         lighthouseTooltip.name,
-        lighthouseTooltip.texts
+        buildHudTooltipEntries(lighthouseTooltip)
       );
     }
 
@@ -45,9 +46,9 @@ export const setupBoard = async ({ glossary, store, emitAction, emitDecision }) 
     if (shinsuTooltip && rechargedTooltip) {
       const shinsuContainer = document.querySelector(`#${player}-container .shinsu-container`);
       const normalContainer = shinsuContainer.querySelector(".normal-shinsu");
-      addTooltip(normalContainer, shinsuTooltip.name, shinsuTooltip.texts);
+      addTooltip(normalContainer, shinsuTooltip.name, buildHudTooltipEntries(shinsuTooltip));
       const rechargedContainer = shinsuContainer.querySelector(".recharged-shinsu");
-      addTooltip(rechargedContainer, rechargedTooltip.name, rechargedTooltip.texts);
+      addTooltip(rechargedContainer, rechargedTooltip.name, buildHudTooltipEntries(rechargedTooltip));
     }
   }
 
@@ -120,7 +121,7 @@ export const setupBoard = async ({ glossary, store, emitAction, emitDecision }) 
     addTooltip(
       fireChargeContainer.querySelector("h2"),
       fireChargeTooltip.name,
-      fireChargeTooltip.texts
+      buildHudTooltipEntries(fireChargeTooltip)
     );
   }
   document.querySelector("#fire-charge-generate").addEventListener("click", () => {

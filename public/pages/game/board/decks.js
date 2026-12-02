@@ -1,5 +1,5 @@
 import { addTooltip } from "/utils/component-util.js";
-import { buildDeckTooltipEntries } from "/utils/tooltip-entries.js";
+import { buildHudTooltipEntries } from "/utils/tooltip-entries.js";
 import { dropUnwanted, elementsOf, orderChildren } from "./mounted.js";
 
 /** One deck back: a styled frame, so a stack of them costs no component mount. */
@@ -26,7 +26,7 @@ const syncDeckTooltip = (deckContainer, deckSize, deckTooltip) => {
   mounted?.tooltip.release();
   deckTooltips.delete(deckContainer);
   if (!deckTooltip) return;
-  const entries = buildDeckTooltipEntries(deckSize, deckTooltip);
+  const entries = buildHudTooltipEntries(deckTooltip, { count: deckSize });
   if (entries.length === 0) return;
   deckTooltips.set(deckContainer, { size: deckSize, tooltip: addTooltip(deckContainer, deckTooltip.name, entries) });
 };

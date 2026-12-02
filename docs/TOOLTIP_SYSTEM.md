@@ -204,7 +204,7 @@ from the enforced ones.
 | Attribute header icon              | Server-composed (guide attributes get "Guide - <name>") | The attribute's effect lines (the RULES.md core-mechanic block), then its italic prose description |
 | Evolve / Ignition / Passives / Requirements header icons | Glossary concept name | The card's printed texts, then the italic concept description |
 | Trait / condition icon (both card faces) | Catalog name, plus the entry's value for a numeric entry ("Resilient 3", or "Resilient X" where no instance supplies one) | The entry's compiled prose, with its value slots filled from the instance |
-| HUD (shinsu, recharged, HP, lighthouses, fire charges, deck) | Glossary name | Glossary texts; the deck copy's `[[value:count]]` slot fills with the viewer's remaining count |
+| HUD (shinsu, recharged, HP, lighthouses, fire charges, deck, round) | Glossary name | Glossary texts, then the entry's optional `description` in italic; the deck copy's `[[value:count]]` slot fills with the viewer's remaining count, the round copy's `[[value:round]]` and `[[value:shinsuCap]]` with the current round and its normal shinsu cap |
 
 A special-kind chip and a position chip share the position builder in
 `public/utils/tooltip-entries.js`, so the only difference is the copy behind

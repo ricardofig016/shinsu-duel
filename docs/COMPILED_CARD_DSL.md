@@ -96,7 +96,7 @@ Authored `raw` strings are the player-visible prose of a node. They may embed ex
 - `[[series:Incinerate]]` — resolves against the series codes the card pool declares.
 - `[[keyword:Quick]]`, `[[trigger:Deploy]]`, `[[rank:Regular]]`, and `[[rule:Shinsu]]` — resolve against the glossary's `keywords`, `triggers`, `ranks`, and `terms` sections, which hold the hover copy for shared game vocabulary.
 - `[[card:Kranos|Kranos' blade]]` — the first pipe overrides the displayed text.
-- `[[value:trait]]`, `[[value:condition]]`, `[[value:count]]` — a runtime **value slot**, not a reference. The number belongs to the instance the prose is rendered for, so nothing resolves it at build time: the compiler stamps the slot and the text to fall back on, the renderer fills it from the values the entry carries, and every context without an instance shows that fallback (the authored alias, else `x`). See [Value slots](#value-slots).
+- `[[value:trait]]`, `[[value:condition]]`, `[[value:count]]`, `[[value:round]]`, `[[value:shinsuCap]]` — a runtime **value slot**, not a reference. The number belongs to the instance the prose is rendered for, so nothing resolves it at build time: the compiler stamps the slot and the text to fall back on, the renderer fills it from the values the entry carries, and every context without an instance shows that fallback (the authored alias, else `x`). See [Value slots](#value-slots).
 
 The compiler tokenizes every `raw` at the node's own source path into ordered **display segments** — a plain string, or a link segment `{ type, ref, text }` where `ref` is the resolved registry key (a card's persistent slug for `card` links, the catalog/glossary code otherwise) and `text` is what the player reads. Compiled nodes carry the segments under `text` and no `raw`. An unresolvable target, unknown link type, unknown parameter, or unclosed `[[` is a build error with the source path, so a card can never ship prose pointing at vocabulary that does not exist. A `value` link is the one kind with no target to resolve: its slot is checked against the slot vocabulary instead.
 
@@ -110,7 +110,7 @@ Those fields take the same inline-link syntax as card `raw` text, and the compil
 
 | Artifact                                            | Holds                                                                                                                                    |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `server/data/compiled/catalog-copy.json`            | `{ attributes, traits, positions, conditions, glossary }`. Each entry carries only its prose fields, compiled to the same segment shapes card prose uses: a lone field is `{ segments }`, and a field list (`attributes.*.effect`, `glossary.hud.*.texts`) is an array of `{ segments }`. The rank `concept` stays a flat segment array. |
+| `server/data/compiled/catalog-copy.json`            | `{ attributes, traits, positions, conditions, glossary }`. Each entry carries only its prose fields, compiled to the same segment shapes card prose uses: a lone field is `{ segments }`, and a field list (`attributes.*.effect`, `glossary.hud.*.texts`) is an array of `{ segments }`; a HUD entry's optional `description` is a lone field. The rank `concept` stays a flat segment array. |
 | `server/data/compiled/catalog-mentions.json`        | `{ [cardId]: ["slug:<card-slug>" \| "series:<code>", ...] }`, the `card` and series references whose mentions each card **carries or names** (see [Related cards](#related-cards)). |
 
 Both are byte-deterministic across runs: keys keep catalog order (the catalogs are code-ordered, not hash-ordered), object key insertion order is fixed by construction, and every artifact ends with a newline. `npm run compile:fixtures` writes the test-owned counterparts into `server/game/tests/fixtures/`, so no suite reads the shipped compiled copy.
@@ -130,6 +130,8 @@ A numeric entry states its number as a value slot instead of a literal placehold
 | `trait`     | a trait's value: the printed value a card face shows before deployment, the effective value a deployed unit has |
 | `condition` | a condition's effective magnitude                                        |
 | `count`     | the viewer's remaining deck count                                        |
+| `round`     | the current round, in the round HUD copy                                 |
+| `shinsuCap` | the round's normal shinsu cap, in the round HUD copy                     |
 
 The `numeric` flag on the entry is what gates display, so the copy and the flag have to agree: the compile test in `scripts/tests/catalog-copy.test.js` fails when a numeric entry does not carry exactly one slot, or a non-numeric entry carries any. `server/game/displayCatalogs.js`, `Card.toSanitizedObject`, and the `GameState` trait and condition views carry the numbers, and the client fills the slots where it renders.
 

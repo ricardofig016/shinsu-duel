@@ -5,7 +5,7 @@ import { buildUnitHeaderIcons } from "/utils/unit-header-icons.js";
 import { buildTraitStripEntries } from "/utils/unit-trait-strip.js";
 import { getPlacementSlots } from "/utils/positions.js";
 import { buildHpViewModel } from "/game/viewModels.js";
-import { buildPositionTooltipEntries, buildUnitAbilityTooltipEntries } from "/utils/tooltip-entries.js";
+import { buildHudTooltipEntries, buildPositionTooltipEntries, buildUnitAbilityTooltipEntries } from "/utils/tooltip-entries.js";
 
 const DEFAULT_ARTWORK = "/assets/images/placeholder.png";
 const DEFAULT_POSITION_ICON = "/assets/icons/positions/placeholder.png";
@@ -134,7 +134,7 @@ const loadStats = async (container, unit, glossary) => {
   hpContainer.classList.toggle("lowered", hp.lowered);
   const hpTooltip = glossary?.hud?.[hp.copyKey];
   if (hpTooltip) {
-    addTooltip(hpContainer, hp.title, hpTooltip.texts);
+    addTooltip(hpContainer, hp.title, buildHudTooltipEntries(hpTooltip));
   }
 };
 

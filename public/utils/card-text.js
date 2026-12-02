@@ -14,7 +14,7 @@
  * A `value` link names a runtime value slot instead of a catalog entry, which
  * is how numeric trait and condition copy states its number: `[[value:trait]]`
  * in a trait description, `[[value:condition]]` in a condition description,
- * `[[value:count]]` in the deck HUD copy. No registry resolves it, because the
+ * `[[value:count]]` in the deck HUD copy, `[[value:round]]` and `[[value:shinsuCap]]` in the round HUD copy. No registry resolves it, because the
  * number exists per instance rather than at build time; the renderer fills it
  * from the values the entry carries, and every context without an instance
  * (plain-text projections, a static `[[trait:Resilient]]` hover) shows the
@@ -45,7 +45,7 @@ export const LINK_TYPES = Object.freeze([
  * supplies when it renders the prose: a trait's value, a condition's
  * magnitude, and the deck's remaining count.
  */
-export const VALUE_SLOTS = Object.freeze(["trait", "condition", "count"]);
+export const VALUE_SLOTS = Object.freeze(["trait", "condition", "count", "round", "shinsuCap"]);
 
 /** What a value slot shows where no instance value exists. */
 export const VALUE_FALLBACK = "x";

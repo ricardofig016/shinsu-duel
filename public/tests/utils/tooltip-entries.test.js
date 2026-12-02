@@ -1,9 +1,9 @@
 import {
   buildCatalogEntryParts,
   buildCatalogTooltipEntries,
-  buildDeckTooltipEntries,
   buildEntryTitle,
   buildGroupMemberEntries,
+  buildHudTooltipEntries,
   buildPositionTooltipEntries,
   buildRankTooltip,
   buildTypeLetterTooltip,
@@ -385,12 +385,39 @@ describe("buildGroupMemberEntries", () => {
   });
 });
 
-describe("buildDeckTooltipEntries", () => {
+describe("buildHudTooltipEntries", () => {
   test("hands the compiled HUD copy over with the live count as a render value", () => {
-    expect(buildDeckTooltipEntries(17, glossary.hud.deck)).toEqual([
+    expect(buildHudTooltipEntries(glossary.hud.deck, { count: 17 })).toEqual([
       { segments: glossary.hud.deck.texts[0].segments, values: { count: 17 } },
     ]);
-    expect(buildDeckTooltipEntries(17, null)).toEqual([]);
+    expect(buildHudTooltipEntries(null)).toEqual([]);
+  });
+
+  test("puts the game lines first and the description last, in italic", () => {
+    const entry = {
+      texts: [{ segments: ["Target them."] }, { segments: ["Run out, lose."] }],
+      description: { segments: ["Command centers."] },
+    };
+    expect(buildHudTooltipEntries(entry)).toEqual([
+      { segments: ["Target them."] },
+      { segments: ["Run out, lose."] },
+      { segments: ["Command centers."], style: "italic" },
+    ]);
+  });
+
+  test("carries every value slot a line fills, as the round copy fills two", () => {
+    const round = {
+      texts: [{ segments: [{ type: "value", ref: "round", text: "x" }, " / ", { type: "value", ref: "shinsuCap", text: "x" }] }],
+    };
+    expect(buildHudTooltipEntries(round, { round: 12, shinsuCap: 10 })).toEqual([
+      { segments: round.texts[0].segments, values: { round: 12, shinsuCap: 10 } },
+    ]);
+  });
+
+  test("skips an absent or empty description", () => {
+    expect(buildHudTooltipEntries({ texts: [{ segments: ["Line."] }], description: { segments: [] } })).toEqual([
+      { segments: ["Line."] },
+    ]);
   });
 });
 

@@ -8,6 +8,7 @@ import { getPlacementSlots } from "/utils/positions.js";
 import { buildHpViewModel } from "/game/viewModels.js";
 import {
   buildEntryTitle,
+  buildHudTooltipEntries,
   buildPositionTooltipEntries,
   buildRankTooltip,
   buildTypeLetterTooltip,
@@ -625,7 +626,7 @@ const load = async (container, {
   shinsuContainer.innerText = model.cost;
   const shinsuTooltip = glossary?.hud?.shinsuCard;
   if (shinsuTooltip) {
-    addTooltip(shinsuContainer, shinsuTooltip.name, shinsuTooltip.texts);
+    addTooltip(shinsuContainer, shinsuTooltip.name, buildHudTooltipEntries(shinsuTooltip));
   }
 
   // positions and hp exist for units only
@@ -640,7 +641,7 @@ const load = async (container, {
   hpContainer.classList.toggle("lowered", hp.lowered);
   const hpTooltip = glossary?.hud?.[hp.copyKey];
   if (hpTooltip) {
-    addTooltip(hpContainer, hp.title ?? hpTooltip.name, hpTooltip.texts);
+    addTooltip(hpContainer, hp.title ?? hpTooltip.name, buildHudTooltipEntries(hpTooltip));
   }
 };
 

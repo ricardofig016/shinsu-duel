@@ -619,10 +619,15 @@
         ]
       },
       "shinsuBoard": {
+        "description": {
+          "segments": [
+            "The foundational energy for life within the tower."
+          ]
+        },
         "texts": [
           {
             "segments": [
-              "The foundational energy for life within the tower and the main resource of the Shinsu Duel."
+              "The main resource of Shinsu Duel. Used to deploy units, play skills, and use abilities."
             ]
           }
         ]
@@ -663,11 +668,37 @@
           }
         ]
       },
-      "lighthouses": {
+      "round": {
         "texts": [
           {
             "segments": [
-              "Lighthouses are devices used as tactical command centers to gather intelligence and manipulate Shinsu on the battlefield. If you run out of lighthouses, you lose the game."
+              "At round ",
+              {
+                "type": "value",
+                "ref": "round",
+                "text": "x"
+              },
+              ", you can have up to ",
+              {
+                "type": "value",
+                "ref": "shinsuCap",
+                "text": "x"
+              },
+              " normal shinsu."
+            ]
+          }
+        ]
+      },
+      "lighthouses": {
+        "description": {
+          "segments": [
+            "Lighthouses are devices used as tactical command centers to gather intelligence and manipulate Shinsu on the battlefield."
+          ]
+        },
+        "texts": [
+          {
+            "segments": [
+              "You can target lighthouses as if they were a unit behind the backline. If you run out, you lose the game."
             ]
           }
         ]

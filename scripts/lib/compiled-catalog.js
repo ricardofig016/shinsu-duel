@@ -127,7 +127,7 @@ export function compileCatalogCopy(catalogs, registry) {
   }
 
   for (const [code, entry] of Object.entries(glossary.hud ?? {})) {
-    const fields = compileProseFields(entry, `glossary.hud.${code}`, registry, { fields: [], arrays: ["texts"] });
+    const fields = compileProseFields(entry, `glossary.hud.${code}`, registry, { fields: ["description"], arrays: ["texts"] });
     if (Object.keys(fields).length > 0) compiled.glossary.hud[code] = fields;
   }
 

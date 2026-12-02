@@ -76,6 +76,7 @@ describe("GET /glossary: the client tooltip copy contract", () => {
       "lighthouses",
       "fireCharges",
       "deck",
+      "round",
     ]) {
       expect(glossary.hud[code]).toBeTruthy();
     }
@@ -86,6 +87,7 @@ describe("GET /glossary: the client tooltip copy contract", () => {
       { segments: expect.arrayContaining([{ type: "value", ref: "count", text: "x" }]) },
     ]);
     expect(glossary.hud.deck.textTemplate).toBeUndefined();
+    expect(glossary.hud.lighthouses.description.segments.length).toBeGreaterThan(0);
     expect(typeof glossary.hud.chosenSuffix).toBe("string");
     for (const code of ["frontline", "backline"]) {
       expect(glossary.lines[code].label).toBeTruthy();

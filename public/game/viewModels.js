@@ -217,13 +217,14 @@ export function buildShinsuViewModel(shinsu) {
   return { normal, recharged: rechargedStates };
 }
 
-/** The round indicator state. */
+/** The round indicator state; `normalShinsuCap` is the round's normal pool cap (RULES.md §Resources). */
 export function buildRoundViewModel(state) {
   if (!state || typeof state !== "object") {
     throw new TypeError("buildRoundViewModel needs the game state.");
   }
   return {
     round: state.round,
+    normalShinsuCap: Math.min(state.round, MAX_NORMAL_SHINSU),
     currentTurn: state.currentTurn,
     isYourTurn: state.currentTurn === state.you?.username,
   };

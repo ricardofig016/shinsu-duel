@@ -48,7 +48,7 @@ const prepareData = async () => {
 const render = async (state, data, emitAction) => {
   store.set(state);
   const positions = data.positions ?? {};
-  renderRound(state);
+  renderRound(state, data.glossary);
   renderCombatSlots(state, positions, data.glossary);
   await renderDecks(state, data.glossary);
   renderLighthouses(state);
