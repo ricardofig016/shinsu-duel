@@ -246,7 +246,8 @@ Emitted by the `ModifierStack` — see `MODIFIER_STACK_ARCHITECTURE.md`.
 
 ### Skills & Decisions
 
-- `skill:applied` — skill played on a target
+- `skill:applied` — skill play announced before its effects resolve
+- `skill:target:resolved` — a skill's effects resolved on a target unit
 - `pending-decision` — a player choice is requested
 - `decision:resolved` — a player choice was resolved
 

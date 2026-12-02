@@ -405,8 +405,8 @@ export function resolveEffect(effect, context, gameState, extra = {}) {
     effect = damage;
   }
 
-  // Build payload from DSL + extra context
-  const payload = { ...effect, ...extra };
+  const { onUnitTargetResolved, ...effectContext } = extra;
+  const payload = { ...effect, ...effectContext };
 
   // Resolve an authored `owner` role ("you"/"opponent"/"self"/"enemy") into a
   // concrete username. `owner` is a role in the DSL, never a username; the
@@ -689,7 +689,8 @@ export function resolveEffect(effect, context, gameState, extra = {}) {
     }
   }
 
-  // Validate before execute
+  if (payload.targetId && gameState._findUnit(payload.targetId)) onUnitTargetResolved?.(payload.targetId);
+
   handler.validate(payload, context);
 
   // Execute

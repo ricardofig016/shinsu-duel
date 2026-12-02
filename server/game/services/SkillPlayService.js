@@ -7,10 +7,12 @@ import EVT from "../EventCatalog.js";
  *
  * One definition of "play a skill": record the play on the game-long
  * skills-played counter (evolution triggers read it), emit `SKILL_APPLIED` as
- * `{ owner, cardName, card }`, then resolve the card's effect nodes with the
- * caller's `extra`. The player path (`PlaySkillAction`) and synthetic plays
- * (`PlayJeonsulBaangHandler`) both delegate here, so every `SKILL_APPLIED`
- * subscriber sees the same payload shape regardless of who played the card.
+ * `{ owner, cardName, card }`, resolve the card's effect nodes with the
+ * caller's `extra`, then emit `SKILL_TARGET_RESOLVED` once for each living
+ * unit an effect targeted. Target events wait for any decision the play opens.
+ * The player path (`PlaySkillAction`) and synthetic plays
+ * (`PlayJeonsulBaangHandler`) both delegate here, so subscribers see the same
+ * payload shapes regardless of who played the card.
  *
  * Static service in the `UnitService`/`ZoneService` style. The EffectResolver
  * import is circular (resolver → handler → this service) and safe because
@@ -39,7 +41,28 @@ export default class SkillPlayService {
     // The counter is recorded before the announcement so every subscriber —
     // execute- or post-phase — observes the play it is reacting to.
     gameState.recordSkillPlayed(owner);
-    context.emitChild(EVT.SKILL_APPLIED, { owner, cardName: card.name, card });
-    return resolveEffects(effects ?? card.effects, context, gameState, extra);
+    const play = { owner, cardName: card.name, card };
+    context.emitChild(EVT.SKILL_APPLIED, play);
+
+    const targetIds = new Set();
+    const pendingBefore = gameState.pendingDecision;
+    const results = resolveEffects(effects ?? card.effects, context, gameState, {
+      ...extra,
+      onUnitTargetResolved: (targetId) => targetIds.add(targetId),
+    });
+
+    const publishTargets = () => {
+      for (const targetId of targetIds) {
+        if (gameState._findUnit(targetId)) {
+          context.emitChild(EVT.SKILL_TARGET_RESOLVED, { ...play, targetId });
+        }
+      }
+    };
+    if (gameState.pendingDecision && gameState.pendingDecision !== pendingBefore) {
+      gameState.appendPendingDecisionContinuation(publishTargets);
+    } else {
+      publishTargets();
+    }
+    return results;
   }
 }

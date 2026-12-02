@@ -42,6 +42,52 @@ describe("SkillPlayService", () => {
     expect(announce.card).toBeInstanceOf(Card);
   });
 
+  test("publishes a resolved target after the confirmed effect", () => {
+    const game = setupGameWithHands({ Alice: ["Test Scout"] });
+    const ally = deployUnit(game, "Alice", "Test Scout", "fisherman");
+    const data = poisonSkillData();
+    const card = new Card(data.cardId, data, "Alice", game.eventBus);
+    const events = [];
+    game.eventBus.on(EVT.CONDITION_APPLIED, () => events.push("effect"), { phase: "post" });
+    game.eventBus.on(EVT.SKILL_TARGET_RESOLVED, (payload) => events.push(payload), { phase: "post" });
+
+    SkillPlayService.play(game, context(game), {
+      card,
+      owner: "Alice",
+      extra: { owner: "Alice", sourceId: card.id, sourceOwner: "Alice" },
+    });
+
+    expect(events).toEqual([]);
+    game.resolveDecision({ decisionId: game.pendingDecision.decisionId, choices: [] });
+    expect(events).toEqual([
+      "effect",
+      { owner: "Alice", cardName: card.name, card, targetId: ally.id },
+    ]);
+  });
+
+  test("publishes each living target once after the play resolves", () => {
+    const game = setupGameWithHands({ Alice: ["Test Scout", "Test Fisherman Unit"] });
+    const first = deployUnit(game, "Alice", "Test Scout", "fisherman");
+    const second = deployUnit(game, "Alice", "Test Fisherman Unit", "fisherman");
+    const data = poisonSkillData();
+    const card = new Card(data.cardId, data, "Alice", game.eventBus);
+    const effect = data.effects[0];
+    const targets = [];
+    game.eventBus.on(EVT.SKILL_TARGET_RESOLVED, ({ targetId }) => targets.push(targetId), { phase: "post" });
+
+    SkillPlayService.play(game, context(game), {
+      card,
+      effects: [
+        { ...effect, target: "all_allies" },
+        { ...effect, target: "all_allies" },
+      ],
+      owner: "Alice",
+      extra: { owner: "Alice", sourceId: card.id, sourceOwner: "Alice" },
+    });
+
+    expect(targets.sort()).toEqual([first.id, second.id].sort());
+  });
+
   test("the card's own effects resolve by default, reaching the caller's extra", () => {
     const game = setupGameWithHands({ Alice: ["Test Scout Ranker"] });
     const ally = deployUnit(game, "Alice", "Test Scout Ranker", "scout");

@@ -13,7 +13,7 @@ import { meetsDamageThreshold } from "../utils/damageThreshold.js";
  *   equip   — unit is equipped with a specific card
  *   slay    — the bearer slays a unit (for ignition)
  *   deploy  — unit is summoned
- *   given   — unit is given a specific item/skill
+ *   given   — a specific skill resolves an effect on the unit
  *   kill    — unit kills a specific rank
  *   ally_dies — an allied unit dies
  *   skills_played — the bearer's owner has played N skills this game
@@ -101,7 +101,8 @@ export default class TriggerManager {
           (payload) => payload.unitId === unitId, equipmentId);
         break;
       case "given":
-        this._onGiven(unitId, trigger, targetCardId, transformType, gameState);
+        this._subscribeEvent(unitId, EVT.SKILL_TARGET_RESOLVED, targetCardId, transformType, gameState,
+          (payload) => payload.targetId === unitId && payload.cardName === trigger.item, equipmentId);
         break;
       case "kill":
         this._subscribeEvent(unitId, EVT.UNIT_KILLED, targetCardId, transformType, gameState,
@@ -225,22 +226,6 @@ export default class TriggerManager {
     };
 
     const unsub = this._bus.on(EVT.UNIT_KILLED, handler, { phase: "post" });
-    this._trackUnsubscriber(unitId, transformType, unsub, equipmentId);
-  }
-
-  _onGiven(unitId, trigger, targetCardId, transformType, gameState, equipmentId = null) {
-    // "when I am given Redan" → watches for skill played on this unit
-    const itemName = trigger.item;
-
-    const handler = (payload) => {
-      if (payload.targetId !== unitId) return;
-      if (!itemName || payload.cardName === itemName || payload.effectName === itemName) {
-        this._executeTransform(unitId, targetCardId, transformType, gameState, equipmentId);
-      }
-    };
-
-    // Subscribe to a generic "skill:applied" or "card:given" event
-    const unsub = this._bus.on(EVT.SKILL_APPLIED, handler, { phase: "post" });
     this._trackUnsubscriber(unitId, transformType, unsub, equipmentId);
   }
 

@@ -68,6 +68,7 @@ const EVT = {
 
   // Skill
   SKILL_APPLIED: "skill:applied",
+  SKILL_TARGET_RESOLVED: "skill:target:resolved",
   UNIT_ABILITY_GRANTED: "unit:ability:granted",
 
   // Ability usage

@@ -19,6 +19,27 @@ function equipFromHand(game, unit, cardName) {
 }
 
 describe("lifecycle and equipment integration", () => {
+  test.each(["Test Multi Position", "Test Scout"])("Redan evolves Khun Ran only when played on him (target: %s)", (targetName) => {
+    const skillName = "Test Poison Skill";
+    const game = setupGameWithHands({ Alice: [skillName, "Test Multi Position", "Test Scout"] });
+    const ran = deployUnit(game, "Alice", "Test Multi Position", "fisherman");
+    const scout = deployUnit(game, "Alice", "Test Scout", "fisherman");
+    const target = targetName === "Test Multi Position" ? ran : scout;
+    const handId = game.playerStates.Alice.hand.findIndex((card) => card.name === skillName);
+    game.currentTurn = "Alice";
+
+    game.processAction({ type: "play-skill-action", data: { source: "player", username: "Alice", handId } });
+
+    expect(ran.card.name).toBe("Test Multi Position");
+    expect(game.currentTurn).toBe("Alice");
+    game.resolveDecision({ decisionId: game.pendingDecision.decisionId, choices: [target.id] });
+
+    expect(game.modifierStack.has(target.id, "condition", "poisoned")).toBe(true);
+    expect(ran.card.name).toBe(target === ran ? "Test Multi Position II" : "Test Multi Position");
+    expect(game.playerStates.Alice.discard.at(-1).name).toBe(skillName);
+    expect(game.currentTurn).toBe("Bob");
+  });
+
   test("Khun Ran II reverts at round end, creating Redan and reverting to Khun Ran", () => {
     const game = setupGameWithHands({ Alice: ["Test Multi Position II"] });
     const unit = deployUnit(game, "Alice", "Test Multi Position II", "fisherman");

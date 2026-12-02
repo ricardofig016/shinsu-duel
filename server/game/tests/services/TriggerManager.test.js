@@ -150,16 +150,19 @@ describe("TriggerManager trigger subscriptions", () => {
     expect(LifecycleEngine.transformUnit).toHaveBeenCalled();
   });
 
-  test("given trigger fires on skill:applied", () => {
+  test("given trigger fires when the named skill resolves on the unit", () => {
     register([{ type: "given", item: "Redan" }]);
     bus.emit(EVT.SKILL_APPLIED, { targetId: "Unit#1", cardName: "Redan" });
-    expect(LifecycleEngine.transformUnit).toHaveBeenCalled();
+    expect(LifecycleEngine.transformUnit).not.toHaveBeenCalled();
+
+    bus.emit(EVT.SKILL_TARGET_RESOLVED, { targetId: "Unit#1", cardName: "Redan" });
+    expect(LifecycleEngine.transformUnit).toHaveBeenCalledWith(gameState, unit, 99);
   });
 
   test("given trigger ignores other targets and items", () => {
     register([{ type: "given", item: "Redan" }]);
-    bus.emit(EVT.SKILL_APPLIED, { targetId: "OtherUnit", cardName: "Redan" });
-    bus.emit(EVT.SKILL_APPLIED, { targetId: "Unit#1", cardName: "Other" });
+    bus.emit(EVT.SKILL_TARGET_RESOLVED, { targetId: "OtherUnit", cardName: "Redan" });
+    bus.emit(EVT.SKILL_TARGET_RESOLVED, { targetId: "Unit#1", cardName: "Other" });
     expect(LifecycleEngine.transformUnit).not.toHaveBeenCalled();
   });
 

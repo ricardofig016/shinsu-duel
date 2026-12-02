@@ -25,7 +25,7 @@ The trigger system has two layers:
 | `equip` (position) | "Fisherman: equip with X"                 | `equipment:attached` + position check |
 | `slay`             | "the bearer Slays a unit"                 | `unit:killed`                         |
 | `deploy`           | "when i am deployed"                      | `unit:summoned`                       |
-| `given`            | "when I am given X" / "X is played on me" | `skill:applied`                       |
+| `given`            | "when I am given X" / "X is played on me" | `skill:target:resolved`               |
 | `kill`             | "when i kill a Ranker"                    | `unit:killed`                         |
 | `ally_dies`        | "when an ally dies"                       | `unit:destroyed`                      |
 | `damaged_by`       | "when i am damaged by X"                  | `unit:damage:applied`                 |
