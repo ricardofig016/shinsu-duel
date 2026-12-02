@@ -14,6 +14,7 @@
 - [ ] game: completely remove "keywords" (see `docs\COMPILED_CARD_DSL.md`)
 - [ ] ui: position switching isn't possible
 - [ ] ui: events need a visual indicator
+- [ ] game: rematch in friend rooms - both players agree, then a fresh room opens with both seated
 
 ## Completed
 
