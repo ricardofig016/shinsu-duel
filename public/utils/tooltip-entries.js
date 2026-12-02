@@ -252,6 +252,32 @@ export const buildTypeLetterTooltip = (model, glossary) => {
   return { title: entry.name, texts };
 };
 
+const GROUP_MEMBER_LABELS = Object.freeze({
+  series: "Cards in this series",
+  affiliation: "Cards in this affiliation",
+});
+
+/**
+ * Series/affiliation link tooltip entries: a label naming the group kind, then
+ * every member on one line, each a card link so it previews on hover and opens
+ * on click. A member without a slug cannot be linked, so it stays plain text.
+ * Returns an empty list for an unknown group type or no members.
+ *
+ * @param {"series"|"affiliation"} groupType
+ * @param {Array<{ slug?: string, name: string }>} members
+ */
+export const buildGroupMemberEntries = (groupType, members) => {
+  const label = GROUP_MEMBER_LABELS[groupType];
+  if (!label || !Array.isArray(members) || members.length === 0) return [];
+  const segments = members.flatMap((member, index) => [
+    ...(index > 0 ? [", "] : []),
+    typeof member.slug === "string" && member.slug !== ""
+      ? { type: "card", ref: member.slug, text: member.name }
+      : member.name,
+  ]);
+  return [{ text: label, style: "label" }, { segments }];
+};
+
 /**
  * Deck tooltip entries: the server-owned HUD copy with the live count filled
  * into its value slot. The count belongs to the viewer's board state, so it is

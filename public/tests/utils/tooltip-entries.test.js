@@ -3,6 +3,7 @@ import {
   buildCatalogTooltipEntries,
   buildDeckTooltipEntries,
   buildEntryTitle,
+  buildGroupMemberEntries,
   buildPositionTooltipEntries,
   buildRankTooltip,
   buildTypeLetterTooltip,
@@ -343,6 +344,44 @@ describe("buildTypeLetterTooltip", () => {
       title: "Unit",
       texts: [{ segments: linked.kinds.standard.description.segments }],
     });
+  });
+});
+
+describe("buildGroupMemberEntries", () => {
+  test("labels the group, then links every member on one line", () => {
+    const members = [
+      { slug: "incinerate-i", name: "Incinerate I" },
+      { slug: "incinerate-ii", name: "Incinerate II" },
+    ];
+    expect(buildGroupMemberEntries("series", members)).toEqual([
+      { text: "Cards in this series", style: "label" },
+      {
+        segments: [
+          { type: "card", ref: "incinerate-i", text: "Incinerate I" },
+          ", ",
+          { type: "card", ref: "incinerate-ii", text: "Incinerate II" },
+        ],
+      },
+    ]);
+  });
+
+  test("labels an affiliation by its own kind", () => {
+    expect(buildGroupMemberEntries("affiliation", [{ slug: "baam", name: "Baam" }])[0]).toEqual({
+      text: "Cards in this affiliation",
+      style: "label",
+    });
+  });
+
+  test("keeps a member without a slug as plain text", () => {
+    expect(buildGroupMemberEntries("series", [{ name: "Loose" }, { slug: "", name: "Blank" }])[1]).toEqual({
+      segments: ["Loose", ", ", "Blank"],
+    });
+  });
+
+  test("returns nothing for no members or an unknown group type", () => {
+    expect(buildGroupMemberEntries("series", [])).toEqual([]);
+    expect(buildGroupMemberEntries("series", null)).toEqual([]);
+    expect(buildGroupMemberEntries("keyword", [{ slug: "a", name: "A" }])).toEqual([]);
   });
 });
 

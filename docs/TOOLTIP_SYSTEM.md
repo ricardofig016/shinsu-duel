@@ -165,7 +165,7 @@ hover tooltip built from server-owned data:
 | `card`                                   | A card preview: the card face rendered through card-vertical, shown bare (the card is the whole tooltip, no frame chrome or title) |
 | `condition`, `trait`, `attribute`, `position` | The catalog entry's name, then its effect lines, then its own prose in italic (`GET /conditions`, `/traits`, `/attributes`, `/positions`) |
 | `keyword`, `rule`                        | The glossary `keywords`/`terms` copy (`GET /glossary`)                      |
-| `series`, `affiliation`                  | The names of every card in that group, computed from the card catalog (`GET /cards/data`) |
+| `series`, `affiliation`                  | A "Cards in this series/affiliation" label, then every card in that group on one comma-separated line, each a card link; computed from the card catalog (`GET /cards/data`) |
 | `rank`                                   | The rank's cost range, then its prose (`GET /glossary`)                     |
 
 The `value` slot is the exception: it is a link in the copy, but not a

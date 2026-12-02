@@ -18,8 +18,8 @@
  *   attribute/position links their name and
  *   compiled prose from the shared data catalogs (which carries its own
  *   inline links), keyword/trigger/rule/rank links the glossary copy, and
- *   series/affiliation links the list of cards in that group (computed from
- *   the card catalog). Tooltip entries come from the shared builders in
+ *   series/affiliation links a label and the cards in that group on one line,
+ *   each a card link (computed from the card catalog). Tooltip entries come from the shared builders in
  *   `public/utils/tooltip-entries.js`, so catalog prose renders identically
  *   wherever it appears. A fetch failure
  *   degrades to no tooltip; the link itself still renders.
@@ -30,7 +30,7 @@ import { TOOLTIP_HIDDEN_EVENT } from "/utils/tooltip-pin.js";
 import { getGlossary } from "/utils/glossary.js";
 import { getCardCatalog } from "/utils/card-catalog.js";
 import { buildCardViewModel } from "/game/viewModels.js";
-import { buildCatalogTooltipEntries, buildEntryTitle } from "/utils/tooltip-entries.js";
+import { buildCatalogTooltipEntries, buildEntryTitle, buildGroupMemberEntries } from "/utils/tooltip-entries.js";
 import { openCardDetail, isCardDetailOpen, focusCardDetail } from "/components/card-detail-overlay/script.js";
 
 // The data catalogs a link's hover copy comes from; each fetches once per
@@ -108,12 +108,12 @@ async function buildLinkHover(segment) {
   if (segment.type === "series" || segment.type === "affiliation") {
     const catalog = await getCardCatalog().catch(() => null);
     if (!catalog) return null;
-    const key = segment.type === "series" ? "series" : "affiliations";
-    const members = [...catalog.byId.values()]
-      .filter((view) => (key === "series" ? view.series === segment.ref : view.affiliations?.[segment.ref]))
-      .map((view) => view.name);
-    if (members.length === 0) return null;
-    return { title: `${segment.text}`, entries: members.map((name) => ({ text: name })) };
+    const members = [...catalog.byId.values()].filter((view) =>
+      segment.type === "series" ? view.series === segment.ref : view.affiliations?.[segment.ref]
+    );
+    const entries = buildGroupMemberEntries(segment.type, members);
+    if (entries.length === 0) return null;
+    return { title: segment.text, entries };
   }
 
   if (segment.type === "keyword" || segment.type === "trigger" || segment.type === "rule") {
