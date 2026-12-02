@@ -52,7 +52,7 @@ describe("Jeonsulsa Conduit lifecycle", () => {
     expect(conditions).toHaveLength(0);
   });
 
-  test("deploy summons the Conduit re-entrantly, round start plays one Baang, activation replays them, and the self-slay fires once the Jeonsulsa falls", () => {
+  test("deploy summons the Conduit re-entrantly, round start plays one Baang, activation replays them, and the self-kill fires once the Jeonsulsa falls", () => {
     const game = setupGameWithHands({ Alice: ["Test Khun Ran"], Bob: ["Test Light Bearer"] });
     const events = [];
     game.eventBus.on(EVT.UNIT_DEPLOYED, (p) => events.push({ kind: "deployed", name: p.unit.card.name }), { phase: "pre" });
@@ -92,7 +92,7 @@ describe("Jeonsulsa Conduit lifecycle", () => {
     expect(conduit.card.maxHp).toBe(8);
     expect(conduit.currentHp).toBe(2);
 
-    // Round start: Ghost lands, the self-slay is suppressed by the enemy
+    // Round start: Ghost lands, the self-kill is suppressed by the enemy
     // Jeonsulsa, and exactly one Baang (floor(2/2) = 1) hits Bob's other unit.
     advanceToRound(game, game.round + 1);
     expect(game.modifierStack.has(conduit.id, "condition", "ghost")).toBe(true);
@@ -123,8 +123,8 @@ describe("Jeonsulsa Conduit lifecycle", () => {
       }
     }
 
-    // Without an enemy Jeonsulsa the Conduit slays itself at round start. The
-    // self-slay passive is registered before the Baang passive, so the kill
+    // Without an enemy Jeonsulsa the Conduit kills itself at round start. The
+    // self-kill passive is registered before the Baang passive, so the kill
     // happens first and no further Baang plays.
     LifecycleEngine.destroyUnit(game, ran);
     advanceToRound(game, game.round + 1);

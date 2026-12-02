@@ -23,10 +23,9 @@ The trigger system has two layers:
 | ------------------ | ----------------------------------------- | ------------------------------------- |
 | `equip`            | "i am equipped with X" / "equip with X"   | `equipment:attached`                  |
 | `equip` (position) | "Fisherman: equip with X"                 | `equipment:attached` + position check |
-| `slay`             | "the bearer Slays a unit"                 | `unit:killed`                         |
 | `deploy`           | "when i am deployed"                      | `unit:summoned`                       |
 | `given`            | "when I am given X" / "X is played on me" | `skill:target:resolved`               |
-| `kill`             | "when i kill a Ranker"                    | `unit:killed`                         |
+| `kill`             | "the bearer kills a unit"                 | `unit:killed`                         |
 | `ally_dies`        | "when an ally dies"                       | `unit:destroyed`                      |
 | `damaged_by`       | "when i am damaged by X"                  | `unit:damage:applied`                 |
 | `skills_played`    | "when you have played N skills this game" | `skill:applied` + game counter check  |
@@ -64,8 +63,7 @@ Every transformation trigger subscribes in the **`post`** phase of its canonical
 | ------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `equip`            | `equipment:attached`                        | Emitted after equipment effects are resolved, abilities registered, and ignition triggers created. Evolution observes the fully-equipped state.                                              |
 | `deploy`           | `unit:summoned`                             | Emitted after `unit:deployed`, once native traits, evolution registration, passives, and attribute engines are wired. The unit's complete observable state exists before this trigger fires. |
-| `slay`             | `unit:killed`                               | Emitted when a unit's HP reaches 0, after death-intent and Undying interception. Distinct from `unit:destroyed`. Matches when `payload.sourceId` or `payload.slayerId` equals the unit.      |
-| `kill`             | `unit:killed`                               | Same canonical event as `slay`; the trigger's `matches` filter distinguishes killer identity, rank, and target type.                                                                         |
+| `kill`             | `unit:killed`                               | Emitted after death-intent and Undying interception, for lethal damage and direct kills. Distinct from `unit:destroyed`. Matches the killer and optional rank and target type.                  |
 | `ally_dies`        | `unit:destroyed`                            | Emitted by `LifecycleEngine.destroyUnit` after equipment detach, field removal, and subsystem cleanup. Fires for any unit removal, not only lethal damage.                                   |
 | `damaged_by`       | `unit:damage:applied`                       | Emitted in the `post` phase after Barrier/Resilient/Weak reduction. The final damage amount is known.                                                                                        |
 | `round_start`      | `round:started`                             | Emitted at the top of each round after shinsu reset and card draw.                                                                                                                           |

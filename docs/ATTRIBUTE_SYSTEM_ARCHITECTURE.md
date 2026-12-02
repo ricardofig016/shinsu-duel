@@ -116,12 +116,12 @@ hwayeomsaEngine.getAvailableLevels(username, gameState)
 
 ### State
 
-The engine owns no counters. Its state is the Conduit token itself: a `kind: conduit` unit on the enemy backline, created with `entryHp: 2` of 8 max HP. Everything the Conduit does after entering play (Ghost, the self-slay conditional, Baang plays) lives in its card passives and runs through `PassiveManager`.
+The engine owns no counters. Its state is the Conduit token itself: a `kind: conduit` unit on the enemy backline, created with `entryHp: 2` of 8 max HP. Everything the Conduit does after entering play (Ghost, the self-kill conditional, Baang plays) lives in its card passives and runs through `PassiveManager`.
 
 ### Lifecycle
 
 1. **Deploy:** scan the enemy field for a Conduit. Found → heal it 2 HP through the standard `heal` handler pipeline (capped at its fixed 8 max HP, heal amplifiers on the deploying Jeonsulsa apply, `HEAL_APPLIED` announced with the Jeonsulsa as the source). Not found → look up the Conduit card data and `LifecycleEngine.summonUnit(gameState, enemyOwner, card, "backline")`; a full enemy backline fizzles the summon and discards the card. The summon is re-entrant — it runs inside the deploying unit's attribute wiring, so the Conduit's full event chain completes before the deployer's own deploy event fires.
-2. **After entry:** the Conduit's passives handle the rest — Ghost on round start, the self-slay and Baang passives on round start and `activation` events.
+2. **After entry:** the Conduit's passives handle the rest — Ghost on round start, the self-kill and Baang passives on round start and `activation` events.
 
 The heal runs outside any event chain (inside the deploying unit's placement), so the engine executes it under a standalone root context from `EventBus.createRootContext` — child events reach every subscriber while the state lands in the enclosing player action's log entry.
 

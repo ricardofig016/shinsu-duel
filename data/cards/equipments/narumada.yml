@@ -9,6 +9,6 @@ effects:
     target: { side: bearer }
     raw: "The [[rule:Bearer]]'s damage-dealing abilities deal +3 damage"
 ignition:
-  - type: slay
+  - type: kill
     target: unit
-    raw: "The [[rule:Bearer]] [[keyword:Slay|Slays]] a unit"
+    raw: "The [[rule:Bearer]] kills a unit"

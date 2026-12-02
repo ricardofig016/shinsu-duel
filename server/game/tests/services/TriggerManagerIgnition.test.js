@@ -4,7 +4,7 @@ import EVT from "../../EventCatalog.js";
 import { setupGameWithCardsInHand, advanceToRound, getCardIdByName } from "../utils.js";
 
 describe("TriggerManager ignition and given triggers", () => {
-  test("a slay while equipped with Narumada ignites it into Narumada - Ignited", () => {
+  test("a kill while equipped with Narumada ignites it into Narumada - Ignited", () => {
     const game = setupGameWithCardsInHand(["Test Scout", "Test Ignite Weapon", "Test Scout", "Test Scout"]);
     advanceToRound(game, 3);
     game.currentTurn = "Alice";

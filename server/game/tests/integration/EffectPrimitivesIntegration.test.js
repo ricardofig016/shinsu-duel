@@ -142,7 +142,7 @@ describe("effect primitives via real cards", () => {
     deployUnit(game, "Bob", "Test Filler 1", "fisherman");
     equipFromHand(game, bearer, "Test Return Equipment");
 
-    // The bearer Slays the lone enemy: the weapon ignites through the real trigger.
+    // The bearer kills the lone enemy: the weapon ignites through the real trigger.
     useAbility(game, "Alice", bearer.id, "1");
     expect(bearer.equipmentAttachments[0].name).toBe("Test Return Equipment - Ignited");
 

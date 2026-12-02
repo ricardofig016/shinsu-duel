@@ -11,7 +11,7 @@ import { resolveEffect } from "../EffectResolver.js";
  *   when none exists, summon one on the enemy backline — fizzling when that
  *   backline is already full. The Conduit plays a random Jeonsul Baang on a
  *   random ally for every 2 HP it has at round start and on Activation, and
- *   Slays itself while no enemy Jeonsulsa is on the field.
+ *   Kills itself while no enemy Jeonsulsa is on the field.
  *
  * The deploy effect is the engine's whole surface: the Conduit's own
  * behavior lives in its card passives and runs through PassiveManager, so

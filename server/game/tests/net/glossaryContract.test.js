@@ -58,7 +58,7 @@ describe("GET /glossary: the client tooltip copy contract", () => {
     for (const code of [
       "quick", "free", "unreachable", "charge", "cleanse", "compress",
       "disarm", "discard", "extinguish", "light-up", "reclaim", "silence",
-      "slay", "steal", "spend",
+      "steal", "spend",
     ]) {
       expect(glossary.keywords[code]).toEqual(
         expect.objectContaining({ name: expect.any(String), description: prose })

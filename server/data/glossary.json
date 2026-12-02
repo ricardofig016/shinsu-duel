@@ -170,10 +170,6 @@
       "name": "Silence",
       "description": "Remove all of a unit's traits."
     },
-    "slay": {
-      "name": "Slay",
-      "description": "Kill units."
-    },
     "steal": {
       "name": "Steal",
       "description": "Take control of an enemy unit, moving it onto your battlefield."

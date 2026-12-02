@@ -4,7 +4,7 @@ import UnitService from "../services/UnitService.js";
 import EVT from "../EventCatalog.js";
 
 /**
- * Resolves damage through Barrier → Resilient → apply → kill check → Slay.
+ * Resolves damage through Barrier → Resilient → apply → kill check → lethal pipeline.
  *
  * Payload:
  *   { sourceId, targetId, amount, sourceOwner, targetOwner }

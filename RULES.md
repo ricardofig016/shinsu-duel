@@ -238,13 +238,12 @@ Keywords are terms that provide common language for effects and abilities, makin
 9. **Quick**: Playing a Quick card or using a Quick ability doesn't end your turn
 10. **Reclaim `x`**: Put `x` cards from your discard pile into your hand
 11. **Silence**: Remove all of a unit's traits
-12. **Slay `x`**: Kill `x` units
-13. **Steal**: Take control of an enemy unit, moving it onto your battlefield
-14. **Spend `x`**: Spend `x` shinsu
-15. **Unreachable**: You can't put me in your deck during deckbuilding
-16. **`<position>`**: The ability, passive, or effect is only available while the unit is deployed as `<position>`
-17. **Enemy**: A unit on the opponent's side of the board
-18. **Ally**: A unit on your side of the board, yourself included
+12. **Steal**: Take control of an enemy unit, moving it onto your battlefield
+13. **Spend `x`**: Spend `x` shinsu
+14. **Unreachable**: You can't put me in your deck during deckbuilding
+15. **`<position>`**: The ability, passive, or effect is only available while the unit is deployed as `<position>`
+16. **Enemy**: A unit on the opponent's side of the board
+17. **Ally**: A unit on your side of the board, yourself included
 
 Notes:
 
@@ -255,7 +254,6 @@ Notes:
 - **Free** has no effect on shinsu costs.
 - **Free** abilities can be used any number of times per round; since they don't rely on combat slots, they're balanced by other costs such as shinsu or HP.
 - **Silence** is an instant action, not a condition or a lasting state: it only removes the traits the unit has at that moment, and traits gained afterwards are unaffected.
-- **Slaying** counts as killing for on-kill effects, e.g. Bloodthirsty and Pierce, and can target any units, including your own.
 - To **Spend**, you must have the shinsu to use it.
 - **Stealing** a unit moves it to its current position on your side, counting toward the line limit like any unit, and stealing into a full line is illegal. Everything about the unit is preserved: its HP, conditions, equipments (keeping their ignited state), traits, and effects. Rooted doesn't prevent stealing.
 - **Ally** includes the source unit: targeting an ally counts every unit on your side, including the unit resolving the effect. There is no self-exclusion; the source unit is just another ally and may be chosen like any other. To target an ally other than the source unit, cards say "another ally". "When an ally dies" includes the source unit's own death.
@@ -350,6 +348,7 @@ Notes:
 - **Sharpshooter** only removes the line restriction; it doesn't bypass Taunt and can't target lighthouses.
 - **Reflect** triggers only if the damage is greater than 0; conditions and skills don't trigger it, and prevented damage (Barrier, Resilient) doesn't count.
 - **Lethal** triggers only if the unit actually takes damage: if all damage is prevented (Barrier, Resilient), it doesn't kill.
+- **Bloodthirsty** and **Pierce** trigger on any kill, including an effect that kills a unit directly without damage.
 - **Undying** is removed when it triggers; it doesn't refresh, and it can save a Doomed unit.
 - **Last One Standing**'s +x HP raises both current and max HP (a 12/17 unit with Last One Standing 3 becomes 15/20).
 - **Barrier** resets at round start; "the first time" means the first damage event, not the first point of damage.
@@ -485,7 +484,7 @@ Jeonsulsa are lightning users who have the ability to give electrical properties
 
 ```md
 when i'm deployed, heal 2 HP from or summon Conduit on the enemy backline
-Conduit: No position. 8 max HP. Enters play with 2 HP. round start: give me Ghost. round start or activation: if there is no Jeonsulsa on the enemy team, Slay me. round start or activation: for every 2 HP that i have, play 1 random Jeonsul Baang on a random ally
+Conduit: No position. 8 max HP. Enters play with 2 HP. round start: give me Ghost. round start or activation: if there is no Jeonsulsa on the enemy team, kill me. round start or activation: for every 2 HP that i have, play 1 random Jeonsul Baang on a random ally
 Lightning Baang: give Burned 1 to a unit
 Thunder Baang: give Exhausted 1 to a unit
 Static Baang: give Weak 1 to a unit

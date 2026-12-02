@@ -9,7 +9,7 @@ passives:
 abilities:
   - type: sequence
     steps:
-      - type: slay
+      - type: kill
         target: { side: ally, exclude_self: true }
       - type: light_up
         amount: 3

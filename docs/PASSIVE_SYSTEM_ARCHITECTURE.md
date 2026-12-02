@@ -40,7 +40,7 @@ An effect that fires on more than one event declares a `triggers` array of singl
   "type": "conditional",
   "triggers": [{ "type": "round_start" }, { "type": "activation" }],
   "if": { "type": "has_unit", "target": { "side": "enemy", "attribute": "jeonsulsa" }, "negate": true },
-  "then": { "type": "slay", "target": { "side": "self" } }
+  "then": { "type": "kill", "target": { "side": "self" } }
 }
 ```
 

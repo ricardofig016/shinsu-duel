@@ -187,11 +187,11 @@ describe("Card", () => {
   test("serializes evolve and ignition trigger texts as segments, null when absent", () => {
     const evolving = makeCard({
       evolveInto: { triggers: [{ type: "deploy", text: ["when i am deployed"] }], cardId: 2 },
-      igniteInto: { triggers: [{ type: "slay", text: ["the bearer Slays a unit"] }], cardId: 3 },
+      igniteInto: { triggers: [{ type: "kill", text: ["the bearer kills a unit"] }], cardId: 3 },
     });
     const view = evolving.toSanitizedObject();
     expect(view.evolveTriggers).toEqual([["when i am deployed"]]);
-    expect(view.igniteTriggers).toEqual([["the bearer Slays a unit"]]);
+    expect(view.igniteTriggers).toEqual([["the bearer kills a unit"]]);
 
     const bare = makeCard();
     expect(bare.toSanitizedObject().evolveTriggers).toBeNull();

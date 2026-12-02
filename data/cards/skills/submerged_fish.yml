@@ -3,8 +3,8 @@ name: Submerged Fish
 cost: 4
 requirements:
 effects:
-  - type: slay
+  - type: kill
     target:
       side: enemy
       rank: [regular, ranker]
-    raw: "[[keyword:Slay]] an enemy [[rank:Regular]] or [[rank:Ranker]]"
+    raw: "Kill an enemy [[rank:Regular]] or [[rank:Ranker]]"

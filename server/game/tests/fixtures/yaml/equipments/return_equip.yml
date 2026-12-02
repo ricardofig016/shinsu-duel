@@ -8,6 +8,6 @@ effects:
     target: { side: bearer }
     raw: "the bearer's damage-dealing abilities deal +2 damage"
 ignition:
-  - type: slay
+  - type: kill
     target: unit
-    raw: "the bearer Slays a unit"
+    raw: "the bearer kills a unit"

@@ -6,7 +6,7 @@ rank: regular
 positions:
   - wave controller
 passives:
-  - type: slay
+  - type: kill
     target: { side: ally, scope: backline, exclude_self: true }
     trigger: { type: deploy }
     raw: "[[trigger:Deploy]]: Kill an ally backliner"

@@ -152,8 +152,8 @@ describe("trigger DFS-ordering — deploy", () => {
   });
 });
 
-describe("trigger DFS-ordering — slay ignition", () => {
-  test("slay trigger fires in post phase of unit:killed, after damage resolution", () => {
+describe("trigger DFS-ordering — kill ignition", () => {
+  test("kill trigger fires in post phase of unit:killed, after damage resolution", () => {
     const game = setupGameWithCardsInHand(["Test Scout", "Test Ignite Weapon", "Test Scout", "Test Scout"]);
     advanceToRound(game, 3);
     game.currentTurn = "Alice";

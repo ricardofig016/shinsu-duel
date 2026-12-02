@@ -165,7 +165,7 @@ Handlers are grouped by the domain they mutate.
 | `DisarmHandler`         | `disarm`          | Detaches a unit's equipment and routes it by `to` (`{ zone, owner }`)                                         |
 | `SwitchPositionHandler` | `switch_position` | Forces a unit to a legal other printed position; Rooted blocked; full lines excluded                          |
 | `ChoosePositionHandler` | `choose_position` | Defers a `position_selection` decision for the source unit; the resolve stores `chosenPositionCode` and re-registers `position: "chosen"` rules via `GlobalRuleRegistry` |
-| `SlayHandler`           | `slay`            | Kills via `LifecycleEngine.killUnit` (death-intent → `unit:killed` → destroy); Undying can intercept          |
+| `KillHandler`           | `kill`            | Kills via `LifecycleEngine.killUnit` (death-intent → `unit:killed` → destroy); Undying can intercept          |
 | `TransformHandler`      | `transform`       | Replaces the source unit's card via `LifecycleEngine.transformUnit` (preserves HP delta/conditions/equipment) |
 | `ReturnToHandHandler`   | `return_to_hand`  | Returns a unit to its owner's hand via `LifecycleEngine.returnUnitToHand`; not a kill or a discard            |
 

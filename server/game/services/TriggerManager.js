@@ -11,10 +11,9 @@ import { meetsDamageThreshold } from "../utils/damageThreshold.js";
  *
  * Supported trigger types:
  *   equip   — unit is equipped with a specific card
- *   slay    — the bearer slays a unit (for ignition)
  *   deploy  — unit is summoned
  *   given   — a specific skill resolves an effect on the unit
- *   kill    — unit kills a specific rank
+ *   kill    — unit kills a unit, optionally of a specific rank
  *   ally_dies — an allied unit dies
  *   skills_played — the bearer's owner has played N skills this game
  */
@@ -92,10 +91,6 @@ export default class TriggerManager {
         this._onEquip(unitId, trigger, targetCardId, transformType, gameState, equipmentId);
         break;
 
-      case "slay":
-        this._onSlay(unitId, trigger, targetCardId, transformType, gameState, equipmentId);
-        break;
-
       case "deploy":
         this._subscribeEvent(unitId, EVT.UNIT_SUMMONED, targetCardId, transformType, gameState,
           (payload) => payload.unitId === unitId, equipmentId);
@@ -108,7 +103,7 @@ export default class TriggerManager {
         this._subscribeEvent(unitId, EVT.UNIT_KILLED, targetCardId, transformType, gameState,
           (payload) => (payload.killerId === unitId || payload.sourceId === unitId) &&
             (!trigger.rank || gameState._findUnit(payload.targetId)?.card?.rank === trigger.rank) &&
-            (!trigger.target || trigger.target === "unit"));
+            (!trigger.target || trigger.target === "unit"), equipmentId);
         break;
       case "ally_dies":
         this._subscribeEvent(unitId, EVT.UNIT_DESTROYED, targetCardId, transformType, gameState,
@@ -210,23 +205,6 @@ export default class TriggerManager {
     const unsubDetach = this._bus.on(EVT.EQUIPMENT_DETACHED, check, { phase: "post" });
     this._trackUnsubscriber(unitId, transformType, unsubAttach, equipmentId);
     this._trackUnsubscriber(unitId, transformType, unsubDetach, equipmentId);
-  }
-
-  _onSlay(unitId, trigger, targetCardId, transformType, gameState, equipmentId = null) {
-    const handler = (payload) => {
-      // For ignition: "the bearer Slays a unit"
-      // Check if the slayer has this equipment
-      const unit = gameState._findUnit(unitId);
-      if (!unit) return;
-
-      // The unit killed a unit (via Slay keyword or damage)
-      if (payload.sourceId === unitId || payload.slayerId === unitId) {
-        this._executeTransform(unitId, targetCardId, transformType, gameState, equipmentId);
-      }
-    };
-
-    const unsub = this._bus.on(EVT.UNIT_KILLED, handler, { phase: "post" });
-    this._trackUnsubscriber(unitId, transformType, unsub, equipmentId);
   }
 
   /**

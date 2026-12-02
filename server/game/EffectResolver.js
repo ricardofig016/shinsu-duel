@@ -23,7 +23,7 @@ import ReclaimCardsHandler from "./handlers/ReclaimCardsHandler.js";
 import GrantAbilityHandler from "./handlers/GrantAbilityHandler.js";
 import CreateCardHandler from "./handlers/CreateCardHandler.js";
 import NoopHandler from "./handlers/NoopHandler.js";
-import SlayHandler from "./handlers/SlayHandler.js";
+import KillHandler from "./handlers/KillHandler.js";
 import TransformHandler from "./handlers/TransformHandler.js";
 import SummonHandler from "./handlers/SummonHandler.js";
 import StealHandler from "./handlers/StealHandler.js";
@@ -85,7 +85,7 @@ function getRegistry() {
     _registry.register("switch_position", SwitchPositionHandler);
     _registry.register("choose_position", ChoosePositionHandler);
     _registry.register("return_to_hand", ReturnToHandHandler);
-    _registry.register("slay", SlayHandler);
+    _registry.register("kill", KillHandler);
     _registry.register("transform", TransformHandler);
 
     // ── Abilities ─────────────────────────────────────────────────────────

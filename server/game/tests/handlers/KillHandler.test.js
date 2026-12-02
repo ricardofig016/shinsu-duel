@@ -1,14 +1,14 @@
 import { setupGameWithHands, deployUnit } from "../utils.js";
-import SlayHandler from "../../handlers/SlayHandler.js";
+import KillHandler from "../../handlers/KillHandler.js";
 import EVT from "../../EventCatalog.js";
 
 const context = (game) => ({ emitChild: (eventName, payload) => game.eventBus.emit(eventName, payload) });
 
-describe("SlayHandler", () => {
+describe("KillHandler", () => {
   let handler;
 
   beforeEach(() => {
-    handler = new SlayHandler();
+    handler = new KillHandler();
   });
 
   test("kills an alive target through the lethal pipeline", () => {
@@ -24,12 +24,12 @@ describe("SlayHandler", () => {
       game
     );
 
-    expect(result.slayed).toBe(true);
+    expect(result.killed).toBe(true);
     expect(game._findUnit(target.id)).toBeNull();
     expect(killed).toContain(target.id);
   });
 
-  test("Undying intercepts and saves a Slayed unit", () => {
+  test("Undying intercepts and saves a killed unit", () => {
     const game = setupGameWithHands({ Bob: ["Test Shinheuh"] });
     const target = deployUnit(game, "Bob", "Test Shinheuh", "frontline");
 
@@ -44,7 +44,7 @@ describe("SlayHandler", () => {
       game
     );
 
-    expect(result.slayed).toBe(false);
+    expect(result.killed).toBe(false);
     expect(result.undyingSaved).toBe(true);
     expect(game._findUnit(target.id).currentHp).toBe(1);
   });
@@ -52,7 +52,7 @@ describe("SlayHandler", () => {
   test("no-op when the target is not found", () => {
     const game = setupGameWithHands({ Bob: ["Test Shinheuh"] });
     expect(handler.execute({ targetId: "Unit#Missing", sourceId: "S" }, context(game), game))
-      .toEqual({ slayed: false });
+      .toEqual({ killed: false });
   });
 
   test("validate throws without a targetId", () => {

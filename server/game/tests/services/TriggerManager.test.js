@@ -75,6 +75,15 @@ describe("TriggerManager trigger subscriptions", () => {
     expect(LifecycleEngine.transformUnit).not.toHaveBeenCalled();
   });
 
+  test("kill trigger keeps ignition equipment ownership for unit targets", () => {
+    manager.registerTransformation("Unit#1", [{ type: "kill", target: "unit" }], 50, "ignition", gameState, "Equipment#1");
+    bus.emit(EVT.UNIT_KILLED, { killerId: "Other", sourceId: "Other", targetId: "Target" });
+    expect(LifecycleEngine.transformEquipment).not.toHaveBeenCalled();
+
+    bus.emit(EVT.UNIT_KILLED, { killerId: "Unit#1", sourceId: "Unit#1", targetId: "Target" });
+    expect(LifecycleEngine.transformEquipment).toHaveBeenCalledWith(gameState, unit, 50, "Equipment#1");
+  });
+
   test("ally_dies trigger fires for an allied unit death", () => {
     register([{ type: "ally_dies" }]);
     gameState._findUnit = (id) => (id === "Unit#1" ? unit : null);

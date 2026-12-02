@@ -7,14 +7,14 @@ positions:
   - fisherman
   - wave controller
 passives:
-  - type: slay
+  - type: kill
     target:
       side: enemy
       scope: all
       condition: burned
       conditionValue: 3
     trigger: { type: round_end }
-    raw: "[[trigger:Round End]]: [[keyword:Slay]] all enemies with [[condition:Burned]] 3+"
+    raw: "[[trigger:Round End]]: Kill all enemies with [[condition:Burned]] 3+"
 abilities:
   - type: give_condition
     condition: burned

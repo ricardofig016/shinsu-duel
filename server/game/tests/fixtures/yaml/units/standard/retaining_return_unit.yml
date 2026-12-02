@@ -13,7 +13,7 @@ abilities:
     target: { side: self }
     quick: true
     raw: "quick: return me to hand"
-  - type: slay
+  - type: kill
     free: true
     target: { side: enemy }
-    raw: "Free: Slay an enemy"
+    raw: "Free: Kill an enemy"

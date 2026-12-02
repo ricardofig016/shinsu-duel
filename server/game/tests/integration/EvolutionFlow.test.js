@@ -136,7 +136,7 @@ describe("ignition revert on unequip", () => {
 
     expect(bearer.equipmentAttachments.map((c) => c.name)).toEqual(["Test Ignite Weapon"]);
 
-    // Manually trigger ignition by simulating slay
+    // Manually trigger ignition by simulating a kill
     const victimCardId = getCardIdByName("Test Scout");
     const victimCard = new Card(victimCardId, game.cards[victimCardId], "Bob", game.eventBus);
     const victim = {

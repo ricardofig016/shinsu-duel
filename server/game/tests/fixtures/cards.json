@@ -826,13 +826,13 @@
           "negate": true
         },
         "then": {
-          "type": "slay",
+          "type": "kill",
           "target": {
             "side": "self"
           }
         },
         "text": [
-          "round start or activation: if there is no Jeonsulsa on the enemy team, Slay me"
+          "round start or activation: if there is no Jeonsulsa on the enemy team, kill me"
         ]
       },
       {
@@ -3136,10 +3136,10 @@
     "igniteInto": {
       "triggers": [
         {
-          "type": "slay",
+          "type": "kill",
           "target": "unit",
           "text": [
-            "the bearer Slays a unit"
+            "the bearer kills a unit"
           ]
         }
       ],
@@ -4629,13 +4629,13 @@
         ]
       },
       {
-        "type": "slay",
+        "type": "kill",
         "free": true,
         "target": {
           "side": "enemy"
         },
         "text": [
-          "Free: Slay an enemy"
+          "Free: Kill an enemy"
         ]
       }
     ],
@@ -4671,10 +4671,10 @@
     "igniteInto": {
       "triggers": [
         {
-          "type": "slay",
+          "type": "kill",
           "target": "unit",
           "text": [
-            "the bearer Slays a unit"
+            "the bearer kills a unit"
           ]
         }
       ],

@@ -77,7 +77,7 @@ Phase "resolved", priority  9999  → capture COMPLETED events and write entry
   },
   stateAfter: {
     "Alice.frontline.Unit#a3f.hp": 0,    // killed
-    "Alice.handSize": 6,                  // drew from Slay
+    "Alice.handSize": 6,                  // drew from the kill
     "Bob.lighthouses": 14                 // lost 1 from Pierce
   },
   diff: {

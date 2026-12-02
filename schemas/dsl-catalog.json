@@ -43,7 +43,7 @@
     "remove_traits",
     "copy_traits",
     "grant_random_trait",
-    "slay",
+    "kill",
     "transform",
     "grant_ability",
     "copy_ability",
@@ -84,7 +84,6 @@
   ],
   "triggers": [
     "equip",
-    "slay",
     "deploy",
     "given",
     "kill",

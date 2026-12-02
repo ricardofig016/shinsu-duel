@@ -117,7 +117,7 @@ describe("EventBus + ModifierStack integration", () => {
   // -----------------------------------------------------------------------
 
   describe("damage cascade", () => {
-    test("damage → kill → slay → draw card (full DFS chain)", () => {
+    test("damage → kill → on-kill reaction → draw card (full DFS chain)", () => {
       const timeline = [];
 
       // Set up: unit has 3 HP
@@ -149,11 +149,11 @@ describe("EventBus + ModifierStack integration", () => {
 
       bus.on(EVT.UNIT_KILLED, (p, ctx) => {
         timeline.push("killed");
-        ctx.emitChild("unit:slay", { killerId: p.killerId, targetId: p.targetId });
+        ctx.emitChild("test:on-kill", { killerId: p.killerId, targetId: p.targetId });
       }, { phase: "post" });
 
-      bus.on("unit:slay", (p, ctx) => {
-        timeline.push("slay");
+      bus.on("test:on-kill", (p, ctx) => {
+        timeline.push("on-kill");
         ctx.emitChild(EVT.CARD_DRAWN, { owner: "Alice", amount: 1 });
       }, { phase: "post" });
 
@@ -168,7 +168,7 @@ describe("EventBus + ModifierStack integration", () => {
         "apply-damage",
         "damage-applied",
         "killed",
-        "slay",
+        "on-kill",
         "draw-card",
       ]);
       expect(unitState.currentHp).toBe(-2);

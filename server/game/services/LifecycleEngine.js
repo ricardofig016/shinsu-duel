@@ -425,19 +425,19 @@ export default class LifecycleEngine {
 
   /**
    * Kill a unit through the full lethal pipeline: death-intent (Undying can
-   * intercept) → unit:killed (Slay/kill triggers fire) → destroyUnit.
+   * intercept) → unit:killed (kill triggers fire) → destroyUnit.
    *
-   * Shared by `slay` (direct kill, ignoring damage) and the lethal tail of
+   * Shared by `kill` (direct kill, ignoring damage) and the lethal tail of
    * damage resolution, so both paths honor cheat-death and on-kill triggers
    * identically.
    *
    * @param {GameState} gameState
    * @param {object} unit — the unit to kill
    * @param {object} [options]
-   * @param {string} [options.sourceId] — the killing source (slayer)
+   * @param {string} [options.sourceId] — the killing source
    * @param {string} [options.sourceOwner] — the killing source's owner
    * @param {EventContext} [options.context] — EventContext for DFS child events
-   * @param {number} [options.damage] — lethal damage amount (0 for Slay)
+   * @param {number} [options.damage] — lethal damage amount (0 for a direct kill)
    * @returns {{ killed: boolean, undyingSaved?: boolean }}
    */
   static killUnit(gameState, unit, { sourceId, sourceOwner, context, damage = 0 } = {}) {
@@ -466,8 +466,7 @@ export default class LifecycleEngine {
     });
 
     // Bloodthirsty: the killer restores x HP (RULES.md). killUnit is the
-    // single death path for both kills and Slays, so Slaying counts as
-    // killing here for free.
+    // single death path for lethal damage and direct kills.
     const killer = gameState._findUnit?.(sourceId) ?? null;
     const bloodthirsty = killer
       ? gameState.modifierStack?.getEffective(killer.id, "trait", "bloodthirsty") ?? 0

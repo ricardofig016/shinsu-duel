@@ -24,9 +24,9 @@ passives:
         attribute: jeonsulsa
       negate: true
     then:
-      type: slay
+      type: kill
       target: { side: self }
-    raw: "[[trigger:Round Start]] or [[trigger:Activation]]: If there is no [[attribute:Jeonsulsa]] on the enemy team, [[keyword:Slay]] me"
+    raw: "[[trigger:Round Start]] or [[trigger:Activation]]: If there is no [[attribute:Jeonsulsa]] on the enemy team, kill me"
   - type: play_jeonsul_baang
     triggers:
       - { type: round_start }

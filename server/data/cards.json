@@ -1485,7 +1485,7 @@
           "negate": true
         },
         "then": {
-          "type": "slay",
+          "type": "kill",
           "target": {
             "side": "self"
           }
@@ -1508,13 +1508,7 @@
             "ref": "jeonsulsa",
             "text": "Jeonsulsa"
           },
-          " on the enemy team, ",
-          {
-            "type": "keyword",
-            "ref": "slay",
-            "text": "Slay"
-          },
-          " me"
+          " on the enemy team, kill me"
         ]
       },
       {
@@ -2252,7 +2246,7 @@
     ],
     "passives": [
       {
-        "type": "slay",
+        "type": "kill",
         "target": {
           "side": "enemy",
           "scope": "all",
@@ -2268,13 +2262,7 @@
             "ref": "round-end",
             "text": "Round End"
           },
-          ": ",
-          {
-            "type": "keyword",
-            "ref": "slay",
-            "text": "Slay"
-          },
-          " all enemies with ",
+          ": Kill all enemies with ",
           {
             "type": "condition",
             "ref": "burned",
@@ -5788,7 +5776,7 @@
     ],
     "passives": [
       {
-        "type": "slay",
+        "type": "kill",
         "target": {
           "side": "ally",
           "scope": "backline",
@@ -5981,7 +5969,7 @@
     "igniteInto": {
       "triggers": [
         {
-          "type": "slay",
+          "type": "kill",
           "target": "unit",
           "text": [
             "The ",
@@ -5990,13 +5978,7 @@
               "ref": "bearer",
               "text": "Bearer"
             },
-            " ",
-            {
-              "type": "keyword",
-              "ref": "slay",
-              "text": "Slays"
-            },
-            " a unit"
+            " kills a unit"
           ]
         }
       ],
@@ -6680,7 +6662,7 @@
         "type": "sequence",
         "steps": [
           {
-            "type": "slay",
+            "type": "kill",
             "target": {
               "side": "ally",
               "exclude_self": true
@@ -7656,7 +7638,7 @@
     "deckConstraints": [],
     "effects": [
       {
-        "type": "slay",
+        "type": "kill",
         "target": {
           "side": "enemy",
           "rank": [
@@ -7665,12 +7647,7 @@
           ]
         },
         "text": [
-          {
-            "type": "keyword",
-            "ref": "slay",
-            "text": "Slay"
-          },
-          " an enemy ",
+          "Kill an enemy ",
           {
             "type": "rank",
             "ref": "regular",

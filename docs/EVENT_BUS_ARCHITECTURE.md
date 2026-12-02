@@ -33,7 +33,7 @@ emit("unit:damage:intent")
     handler A: checks kill → emitChild("unit:killed")
       pre:    ...
       execute: unit dies
-      post:   Slay trigger fires (subscribed to unit:killed)
+      post:   kill trigger fires (subscribed to unit:killed)
       resolved: ...
     handler B: emitChild("unit:destroyed")
       pre:    ...
@@ -170,7 +170,7 @@ The `maxDepth` parameter (default 50) prevents infinite event loops. If a handle
 - `unit:destroyed` — unit leaves battlefield (ModifierStack auto-cleans)
 - `unit:evolving` — non-cancellable announcement that an evolution is starting, emitted before the transformation mutates anything (never for `transform`-effect reverts)
 - `unit:evolved` — unit transformed (evolution)
-- `unit:killed` — unit died through the lethal pipeline (lethal damage or Slay)
+- `unit:killed` — unit died through the lethal pipeline (lethal damage or a direct kill)
 - `unit:position:switched` — unit moved to another position
 - `unit:ability:used` — ability resolved; payload `{ username, unitId, abilityCode, quick, free }` (the `quick` flag gates `quick_ability_used` passives/equipment triggers and `quick` keyword consumption; the `free` flag gates `free_ability_played` passives)
 - `unit:ability:granted` — ability granted to a unit
@@ -188,7 +188,7 @@ Ordering guarantee: `unit:deployed` always precedes `unit:summoned`.
 
 **`unit:killed` vs `unit:destroyed`**
 
-- `unit:killed` — emitted by `LifecycleEngine.killUnit` when a unit dies through the lethal pipeline (the damage tail or Slay), after `unit:death:intent` and Undying interception. The unit is still on the field and its own passives are still subscribed at this point, so a self-`dies` passive resolves here. Payload: `{ sourceId, targetId, killerId, killerOwner, owner }` where `owner` is the dead unit's owner. Canonical for the `slay` and `kill` transformation triggers and for the passive `dies` and `ally_dies` triggers.
+- `unit:killed` — emitted by `LifecycleEngine.killUnit` when a unit dies through the lethal pipeline (the damage tail or a direct kill), after `unit:death:intent` and Undying interception. The unit is still on the field and its own passives are still subscribed at this point, so a self-`dies` passive resolves here. Payload: `{ sourceId, targetId, killerId, killerOwner, owner }` where `owner` is the dead unit's owner. Canonical for the `kill` transformation trigger and for the passive `dies` and `ally_dies` triggers.
 - `unit:destroyed` — emitted by `LifecycleEngine.destroyUnit` after the unit has been detached from equipment, removed from the field, moved to the discard pile, and had its subsystems cleaned up. `ModifierStack` auto-cleans its modifiers here. Payload: `{ unitId, unit, owner }`. It fires for **any** unit removal (lethal damage, line overflow, landmark replacement, return to hand's destroy-style cleanup excepted), not just combat deaths. A unit's own passives are already unregistered when it fires, so it can never serve self-death triggers.
 
 **`unit:evolving` vs `unit:evolved`**

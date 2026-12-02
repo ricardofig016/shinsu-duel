@@ -959,13 +959,6 @@
           ]
         }
       },
-      "slay": {
-        "description": {
-          "segments": [
-            "Kill units."
-          ]
-        }
-      },
       "steal": {
         "description": {
           "segments": [
