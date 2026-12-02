@@ -11,6 +11,7 @@
 - [ ] ui: position switching isn't possible
 - [ ] ui: events need a visual indicator
 - [ ] game: rematch in friend rooms - both players agree, then a fresh room opens with both seated
+- [ ] game: lighthouses should be targettable as if they were units behind the backline; "all" target should include them
 
 ## Completed
 
