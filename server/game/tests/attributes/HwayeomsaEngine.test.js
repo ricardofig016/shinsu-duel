@@ -14,10 +14,10 @@ describe("HwayeomsaEngine", () => {
     expect(game.playerStates.Alice.fireCharges).toBe(0);
   });
 
-  test("onDeploy initializes fire charges if undefined", () => {
+  test("setup initializes fire charges if undefined", () => {
     delete game.playerStates.Alice.fireCharges;
     const unit = { owner: "Alice", card: { attributes: ["hwayeomsa"] } };
-    engine.onDeploy(unit, game);
+    engine.setup(unit, game);
     expect(game.playerStates.Alice.fireCharges).toBe(0);
   });
 

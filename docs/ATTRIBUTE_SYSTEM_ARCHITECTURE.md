@@ -15,13 +15,11 @@ registry.register("hwayeomsa", new HwayeomsaEngine(eventBus, cards));
 registry.register("jeonsulsa", new JeonsulsaEngine(eventBus, cards));
 ```
 
-`LifecycleEngine` calls the registry when it deploys a unit, and again after a transformation re-evaluates the unit's attributes:
+`LifecycleEngine` calls the registry on deployment, transformation, and removal. Engines provide only the hooks they need:
 
-```js
-gameState._attributeRegistry.onUnitDeployed(unit, gameState);
-```
-
-Each engine subscribes to its own EventBus events and manages cleanup independently.
+- `setup(unit, gameState)` wires an attribute when a unit deploys or gains that attribute by transforming.
+- `cleanup(unit, gameState)` unwires an attribute when a unit leaves play or loses that attribute by transforming.
+- `onDeploy(unit, gameState)` runs only on deployment, after setup. Transformation leaves retained attributes wired.
 
 ---
 
@@ -47,10 +45,9 @@ All Shinheuh slot mutations go through `CombatSlotService` — the engine never 
 ### API
 
 ```js
-// Called by LifecycleEngine when the Anima unit is deployed
-animaEngine.onDeploy(unit, gameState);
+animaEngine.setup(unit, gameState);
 
-// Called when unit leaves play
+// Called when the unit leaves play or loses Anima
 animaEngine.cleanup(unit);
 
 // Static wrappers over CombatSlotService, with no production caller:
@@ -128,7 +125,7 @@ The heal runs outside any event chain (inside the deploying unit's placement), s
 ### API
 
 ```js
-// Called by GameState when a Jeonsulsa unit is deployed
+// Called by LifecycleEngine when a Jeonsulsa unit is deployed
 jeonsulsaEngine.onDeploy(unit, gameState);
 ```
 
@@ -138,11 +135,8 @@ The engine subscribes to no events and needs no cleanup.
 
 ## Extending: Adding a New Attribute
 
-1. Create `server/game/attributes/<name>Engine.js` with:
-   - `onDeploy(unit, gameState)` — subscribe to events
-   - `cleanup(unit)` — unsubscribe
-
-2. Register in `GameState` constructor:
+1. Create `server/game/attributes/<name>Engine.js` with the applicable lifecycle hooks above.
+2. Register it in the `GameState` constructor:
 
    ```js
    this._attributeRegistry.register(

@@ -30,7 +30,7 @@ export default class TransformHandler extends BaseHandler {
     }
 
     const oldName = unit.card.name;
-    LifecycleEngine.transformUnit(gameState, unit, matches[0].cardId);
+    LifecycleEngine.transformUnit(gameState, unit, matches[0].cardId, { context });
 
     return { transformed: true, from: oldName, to: unit.card.name };
   }

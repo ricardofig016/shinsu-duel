@@ -40,10 +40,10 @@ describe("AnimaEngine", () => {
     expect(game.playerStates.Alice.shinheuhSlot.used).toBe(true);
   });
 
-  test("onDeploy registers round-start listener", () => {
+  test("setup registers round-start listener", () => {
     const unit = { id: "Unit#test", owner: "Alice", card: { attributes: ["anima"] }, _animaCleanup: [] };
     const engine = game._attributeRegistry.get("anima");
-    engine.onDeploy(unit, game);
+    engine.setup(unit, game);
 
     expect(unit._animaCleanup.length).toBe(1);
   });
@@ -53,7 +53,7 @@ describe("AnimaEngine", () => {
     const engine = game._attributeRegistry.get("anima");
     const unit = { id: "Unit#anima", owner: "Alice", card: { attributes: ["anima"] } };
     game.playerStates.Alice.field.frontline = [unit];
-    engine.onDeploy(unit, game);
+    engine.setup(unit, game);
 
     game.eventBus.emit(EVT.ROUND_START, { round: 2 });
 
@@ -65,7 +65,7 @@ describe("AnimaEngine", () => {
     const engine = game._attributeRegistry.get("anima");
     const unit = { id: "Unit#noanima", owner: "Alice", card: { attributes: [] } };
     game.playerStates.Alice.field.frontline = [unit];
-    engine.onDeploy(unit, game);
+    engine.setup(unit, game);
 
     game.eventBus.emit(EVT.ROUND_START, { round: 2 });
 

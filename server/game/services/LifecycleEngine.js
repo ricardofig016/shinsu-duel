@@ -575,7 +575,7 @@ export default class LifecycleEngine {
    * Preserved: HP delta (lost HP stays), conditions, equipment, grants,
    * slot position, identity.
    */
-  static transformUnit(gameState, unit, targetCardId) {
+  static transformUnit(gameState, unit, targetCardId, { context } = {}) {
     const targetCard = gameState.cards[targetCardId];
     const isEvolution = Boolean(unit.card?.evolveInto?.cardId === targetCardId);
     if (isEvolution && gameState._globalRuleRegistry?.hasRule(unit, "prevent_evolve", gameState)) {
@@ -601,9 +601,12 @@ export default class LifecycleEngine {
     const lostHp = unit.card.maxHp - unit.currentHp;
     const oldCard = unit.card;
 
-    // Swap card definition while preserving damage. A transformation may enter
-    // with 0 HP only when the caller already allowed a lethal state.
     unit.card = new Card(targetCardId, targetCard, unit.owner, gameState.eventBus);
+    // HP stat modifiers mutate card.maxHp and are revoked by value later, so
+    // the new card must carry every retained HP delta.
+    unit.card.maxHp += (gameState.modifierStack?.getModifiers(unit.id, "stat") || [])
+      .filter((mod) => mod.key === "hp" && typeof mod.value === "number")
+      .reduce((sum, mod) => sum + mod.value, 0);
     UnitService.setHp(unit, unit.card.maxHp - lostHp);
 
     // Re-apply native traits with new source
@@ -654,12 +657,7 @@ export default class LifecycleEngine {
       if (unit.card.kind === "landmark") registry?.registerUnit(unit, gameState);
     }
 
-    // Re-evaluate attribute engines for the transformed unit.
-    // The unit may have gained or lost attributes through transformation.
-    if (gameState._attributeRegistry) {
-      gameState._attributeRegistry.onUnitRemoved(unit, gameState);
-      gameState._attributeRegistry.onUnitDeployed(unit, gameState);
-    }
+    gameState._attributeRegistry?.onUnitTransformed(unit, gameState, oldCard.attributes || []);
 
     // Emit transformation event
     gameState.eventBus.emit(EVT.UNIT_EVOLVED, {
@@ -674,6 +672,11 @@ export default class LifecycleEngine {
     // A transformation can change attributes (e.g. gaining/losing Irregular)
     // independent of any trait swap, which changes landmark rule matching.
     gameState._globalRuleRegistry?.reconcile(gameState);
+
+    // Resolve death with the new form's traits and passives in place.
+    if (!unit.isAlive() && gameState._findUnit(unit.id) === unit) {
+      LifecycleEngine.killUnit(gameState, unit, { context });
+    }
   }
 
   /** Transform an attached equipment card into its ignited definition. */

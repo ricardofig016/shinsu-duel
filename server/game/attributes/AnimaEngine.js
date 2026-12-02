@@ -17,7 +17,7 @@ export default class AnimaEngine {
     this._bus = eventBus;
   }
 
-  onDeploy(unit, gameState) {
+  setup(unit, gameState) {
     if (!unit || !gameState) return;
 
     const unsub = this._bus.on(EVT.ROUND_START, () => {

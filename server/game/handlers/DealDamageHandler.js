@@ -85,19 +85,20 @@ export default class DealDamageHandler extends BaseHandler {
       remainingHp: unit.currentHp,
     });
 
-    // Kill check
-    if (!unit.isAlive()) {
+    if (!unit.isAlive() && gameState._findUnit(targetId) === unit) {
       const killResult = LifecycleEngine.killUnit(gameState, unit, {
         sourceId: payload.sourceId,
         sourceOwner: payload.sourceOwner,
         context,
         damage: actualDamage,
       });
-      if (!killResult.killed) {
-        return { damageDealt: actualDamage, killed: false, undyingSaved: killResult.undyingSaved === true };
-      }
+      return {
+        damageDealt: actualDamage,
+        killed: killResult.killed,
+        ...(killResult.undyingSaved ? { undyingSaved: true } : {}),
+      };
     }
 
-    return { damageDealt: actualDamage, killed: !unit.isAlive() };
+    return { damageDealt: actualDamage, killed: false };
   }
 }

@@ -40,10 +40,7 @@ export default class HwayeomsaEngine {
       }));
   }
 
-  /**
-   * Called when a Hwayeomsa unit is deployed.
-   */
-  onDeploy(unit, gameState) {
+  setup(unit, gameState) {
     if (!unit || !gameState) return;
 
     // Initialize fire charges if not present

@@ -185,7 +185,7 @@ Represent characters, creatures or locations from Tower of God:
 13. You can change the unit's position later by using your turn for it.
 14. You may have more than one unit in each position at a time.
 15. When a unit dies, it is Discarded.
-16. A unit with **Entry HP** enters play with that much HP instead of its full HP. Transformation preserves the lost-HP delta and does not re-apply Entry HP.
+16. A unit with **Entry HP** enters play with that much HP instead of its full HP. Transformation preserves lost HP and does not re-apply Entry HP. If the new form has no HP left, the unit dies in that form, with no killer credited.
 
 ### Skills
 
