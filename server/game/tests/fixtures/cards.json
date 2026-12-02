@@ -4358,15 +4358,6 @@
     "name": "Test Poison Skill",
     "cost": 1,
     "deckConstraints": [],
-    "requirements": [
-      {
-        "type": "target_side",
-        "side": "ally",
-        "text": [
-          "target is an ally"
-        ]
-      }
-    ],
     "effects": [
       {
         "type": "give_condition",
@@ -4376,7 +4367,13 @@
           "side": "ally"
         },
         "text": [
-          "give Poisoned 1"
+          "Give ",
+          {
+            "type": "condition",
+            "ref": "poisoned",
+            "text": "Poisoned"
+          },
+          " 1 to an ally"
         ]
       }
     ],

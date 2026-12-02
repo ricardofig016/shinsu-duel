@@ -28,6 +28,31 @@ describe("PlaySkillAction", () => {
     expect(game.currentTurn).toBe("Bob");
   });
 
+  test.each([true, false])("an ally-targeted poison skill excludes enemies (ally present: %s)", (hasAlly) => {
+    const skill = "Test Poison Skill";
+    const game = setupGameWithHands({ Alice: hasAlly ? [skill, "Test Scout"] : [skill], Bob: ["Test Scout"] });
+    const enemy = deployUnit(game, "Bob", "Test Scout", "fisherman");
+    const ally = hasAlly ? deployUnit(game, "Alice", "Test Scout", "fisherman") : null;
+    game.currentTurn = "Alice";
+    const handId = game.playerStates.Alice.hand.findIndex((card) => card.name === skill);
+
+    game.processAction({
+      type: "play-skill-action",
+      data: { source: "player", username: "Alice", handId },
+    });
+
+    if (ally) {
+      expect(game.pendingDecision.lockedIds).toEqual([ally.id]);
+      expect(game.pendingDecision.candidates.map(({ id }) => id)).not.toContain(enemy.id);
+      confirmPendingDecision(game);
+      expect(game.modifierStack.has(ally.id, "condition", "poisoned")).toBe(true);
+    }
+    expect(game.pendingDecision).toBeNull();
+    expect(game.modifierStack.has(enemy.id, "condition", "poisoned")).toBe(false);
+    expect(game.playerStates.Alice.discard.at(-1).name).toBe(skill);
+    expect(game.currentTurn).toBe("Bob");
+  });
+
   test.each([0, 1, 2])("scales a single hit with %i allied Wave Controllers", (count) => {
     const game = setupGameWithHands({
       Alice: ["Test Scaling Damage", "Test Expensive Unit", "Test Burn Passive Unit", "Test Affiliation Granter"],

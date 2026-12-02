@@ -335,11 +335,11 @@ describe("projectTurnOptions — contract with the engine's validators", () => {
 
   test("a skill's target_side requirement is read from the board", () => {
     const withAlly = () =>
-      seatFor({ hand: ["Test Poison Skill", "Test Fisherman Unit"], deploy: [["Test Fisherman Unit", "fisherman"]], shinsu: 5 });
+      seatFor({ hand: ["Test Target Ally Skill", "Test Fisherman Unit"], deploy: [["Test Fisherman Unit", "fisherman"]], shinsu: 5 });
     const allyRun = expectAllAccepted(withAlly);
     expect(ofType(allyRun.moves, "play-skill-action")).toHaveLength(1);
 
-    const withoutAlly = () => seatFor({ hand: ["Test Poison Skill"], shinsu: 5 });
+    const withoutAlly = () => seatFor({ hand: ["Test Target Ally Skill"], shinsu: 5 });
     const bareRun = expectAllAccepted(withoutAlly);
     expect(ofType(bareRun.moves, "play-skill-action")).toHaveLength(0);
   });

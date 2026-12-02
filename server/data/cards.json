@@ -7100,15 +7100,6 @@
     "name": "Redan",
     "cost": 1,
     "deckConstraints": [],
-    "requirements": [
-      {
-        "type": "target_side",
-        "side": "ally",
-        "text": [
-          "Target is an ally"
-        ]
-      }
-    ],
     "effects": [
       {
         "type": "give_condition",
@@ -7124,7 +7115,7 @@
             "ref": "poisoned",
             "text": "Poisoned"
           },
-          " 1"
+          " 1 to an ally"
         ]
       }
     ],

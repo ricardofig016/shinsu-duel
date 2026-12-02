@@ -3,11 +3,6 @@
  * validated as an existence check at play time — the skill-play path carries
  * no target unit, so the concrete unit is chosen through target selection
  * after the play resolves.
- *
- * Bug: RequirementValidator required a concrete targetUnit/sourceUnit pair at
- * validation time (the equipment-attachment model). The skill-play path passes
- * neither, so Redan — the only card with a target requirement — was rejected
- * on every play attempt with "Requirement not met: target must be an ally".
  */
 
 import { setupGameWithHands, deployUnit, confirmPendingDecision } from "../utils.js";
