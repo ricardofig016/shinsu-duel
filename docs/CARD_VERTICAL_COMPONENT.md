@@ -314,7 +314,7 @@ surfaces need more than a flag:
   ends up on a shrinking side card;
 - a board hand card never receives a click: mousedown clones the drag ghost, so
   the page treats a press that never moved as the click and turns the card over
-  itself (`DRAG_THRESHOLD_PX` in `public/pages/game/script.js`). The card it was
+  itself (`DRAG_THRESHOLD_PX` in `public/pages/game/board/drag.js`). The card it was
   pressed on is hidden once the drag actually starts, not on mousedown: a
   `visibility: hidden` card stops matching `:hover`, and the browser does not
   re-hit-test until the pointer moves again, so hiding it up front left a card

@@ -10,6 +10,7 @@ import {
   buildRoundViewModel,
   buildFireChargeViewModel,
   buildGameOverViewModel,
+  buildShinheuhSlotViewModel,
 } from "../../game/viewModels.js";
 
 const unitView = {
@@ -510,6 +511,24 @@ describe("buildCombatSlotViewModel", () => {
 
   test("rejects an empty position code", () => {
     expect(() => buildCombatSlotViewModel({ combatSlots: {} }, "")).toThrow(TypeError);
+  });
+});
+
+describe("buildShinheuhSlotViewModel", () => {
+  test("only a live slot counts as a slot", () => {
+    // the wire always carries the field, and the shape it starts every seat in
+    // is the one `revokeShinheuhSlot` leaves when no Anima stands on the board
+    // and the one `resetShinheuhSlot` clears a spent slot back to: no slot,
+    // never a spent one
+    expect(buildShinheuhSlotViewModel({ shinheuhSlot: { available: false, used: false } })).toBeNull();
+    expect(buildShinheuhSlotViewModel({ shinheuhSlot: null })).toBeNull();
+    expect(buildShinheuhSlotViewModel({})).toBeNull();
+    expect(buildShinheuhSlotViewModel(undefined)).toBeNull();
+  });
+
+  test("a granted slot is unspent and a consumed one is spent", () => {
+    expect(buildShinheuhSlotViewModel({ shinheuhSlot: { available: true, used: false } })).toEqual({ used: false });
+    expect(buildShinheuhSlotViewModel({ shinheuhSlot: { available: false, used: true } })).toEqual({ used: true });
   });
 });
 

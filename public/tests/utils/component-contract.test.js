@@ -21,6 +21,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const utilPath = path.join(root, "public/utils/component-util.js");
 const source = fs.readFileSync(utilPath, "utf-8");
 
+/** The board page's scripts: its entry module and every board module it mounts through. */
+const gameBoardScripts = [
+  "public/pages/game/script.js",
+  ...fs
+    .readdirSync(path.join(root, "public/pages/game/board"))
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => `public/pages/game/board/${name}`),
+];
+
 const registry = [...source.matchAll(/["']?([a-z][a-z-]*)["']?:\s*\{\s*load:/g)].map((m) => m[1]);
 
 describe("component registry", () => {
@@ -346,7 +355,7 @@ describe("render order", () => {
     for (const file of [
       "public/components/card-vertical/script.js",
       "public/components/unit-card-horizontal/script.js",
-      "public/pages/game/script.js",
+      ...gameBoardScripts,
     ]) {
       expect(fs.readFileSync(path.join(root, file), "utf-8")).not.toMatch(/await addTooltip\(/);
     }
@@ -507,7 +516,7 @@ describe("card flip", () => {
     // event, or a grid of a hundred cards pays a hundred layout reads per move
     expect(flip).toMatch(/boxes = measure\(\);/);
     expect(read("public/utils/card-grid.js")).toMatch(/trackCardHover\(gridElement\)/);
-    expect(read("public/pages/game/script.js")).toMatch(/classList\.toggle\("card-vertical-hovered", card === closestCard\)/);
+    expect(read("public/pages/game/board/setup.js")).toMatch(/classList\.toggle\("card-vertical-hovered", card === closestCard\)/);
     // and the stylesheet reads that class as the hover it stands in for
     expect(styles).toMatch(/\.card-vertical-component\.card-vertical-hovered \.card-vertical-frame\.card-vertical-small:not\(\.no-hover\)/);
   });
@@ -575,7 +584,7 @@ describe("card flip", () => {
   test("the page's own scripts name no removed interaction class", () => {
     // the board used to take pointer events off the whole page for the length of
     // a drag, which cancelled hover everywhere until the pointer moved again
-    for (const file of ["public/pages/game/script.js", "public/pages/game/styles.css", "public/global.css"]) {
+    for (const file of [...gameBoardScripts, "public/pages/game/styles.css", "public/global.css"]) {
       expect(read(file)).not.toContain("no-interaction");
     }
     expect(read("public/global.css")).toMatch(/body\.dragging \{/);
@@ -603,7 +612,7 @@ describe("card flip", () => {
   });
 
   test("a hand card is hidden only once the drag actually starts", () => {
-    const game = read("public/pages/game/script.js");
+    const game = read("public/pages/game/board/drag.js");
 
     // hiding it on mousedown took it out of hit testing, so a card clicked in
     // the hand came to rest at its un-hovered size under a motionless cursor

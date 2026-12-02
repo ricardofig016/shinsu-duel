@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildCombatSlotViewModel } from "../../../game/viewModels.js";
+import { buildCombatSlotViewModel, buildShinheuhSlotViewModel } from "../../../game/viewModels.js";
 import { buildPositionTooltipEntries } from "../../../utils/tooltip-entries.js";
+import { clearDragged, draggedHandIndex, setDragged } from "../../../pages/game/board/dragRecord.js";
 
 /**
  * The board's render contract.
@@ -12,29 +13,33 @@ import { buildPositionTooltipEntries } from "../../../utils/tooltip-entries.js";
  * card count dipped below the real hand five times), the deck stack was
  * re-created 20 cards per side per update, and roughly 270 tooltips were
  * mounted per update. A turn change delivers several snapshots in a row, so the
- * screen flashed. The page is DOM code without a harness, so the two rules that
- * keep that from happening are pinned here.
+ * screen flashed. The board modules are DOM code without a harness, so the two
+ * rules that keep that from happening are pinned here.
  *
- * The board's placement slots are pinned here too. They come from the placement
- * registry the positions route serves beside the position catalog, and the rule
- * that decides which slot a dragged card reveals is the card's resolved
- * `deployLines` against the slot's `lines`. The page is DOM code with no
- * importable boundary (it imports browser-absolute paths and boots on
- * DOMContentLoaded), so the rule is evaluated from the page's own source rather
- * than restated here, and the wiring that mounts the slots is verified in the
- * browser.
- *
- * The Shinheuh combat slot is pinned the same way, one level up: the slot
- * renderer is evaluated from its own source against stand-in elements, so the
- * gating, the seat coverage, the icon and the spent marking are read off the
- * page's renderer instead of described in prose here.
+ * The board modules import browser-absolute paths, so the renderers under test
+ * are evaluated from their own source against stand-in elements rather than
+ * restated here; the placement rule they apply is a pure module with its own
+ * suite (`tests/game/placement.test.js`), and the wiring that mounts the slots
+ * is verified in the browser.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const source = fs.readFileSync(path.join(root, "public/pages/game/script.js"), "utf-8");
+const read = (file) => fs.readFileSync(path.join(root, "public/pages/game", file), "utf-8");
+
+/** Which file owns each renderer whose body a test reads. */
+const OWNERS = {
+  render: "script.js",
+  renderCombatSlots: "board/combatSlots.js",
+  renderDecks: "board/decks.js",
+  renderFields: "board/fields.js",
+  renderHands: "board/hands.js",
+  prepareBoard: "board/placementSlots.js",
+  beginCardDrag: "board/drag.js",
+};
 
 /** The body of one renderer, from its declaration to its closing brace. */
 const rendererBody = (name) => {
+  const source = read(OWNERS[name]);
   const start = source.indexOf(`const ${name} = `);
   const end = source.indexOf("\n};", start);
   if (start < 0 || end < 0) throw new Error(`renderer ${name} not found`);
@@ -42,80 +47,18 @@ const rendererBody = (name) => {
 };
 
 /**
- * One module-level pure helper, evaluated from its own source so this suite
- * pins the rule the page runs instead of a copy of it.
+ * A board module's declarations without its imports and export keywords, so it
+ * evaluates inside a function that is handed the imports it names.
  */
-const helperFromSource = (name) => {
-  const start = source.indexOf(`const ${name} = `);
-  const end = source.indexOf("\n};", start);
-  if (start < 0 || end < 0) throw new Error(`helper ${name} not found`);
-  return new Function(`${source.slice(start, end + 3)}\nreturn ${name};`)();
-};
+const stripModule = (source) =>
+  source
+    .replace(/\r\n/g, "\n")
+    .replace(/^import[\s\S]*?from "[^"]+";\n/gm, "")
+    .replace(/^export /gm, "");
 
-const matchPlacementSlot = helperFromSource("matchPlacementSlot");
-const replacesFieldUnit = helperFromSource("replacesFieldUnit");
+const moduleBody = (file) => stripModule(read(file));
 
-/** A registry slot in the shape the positions route serves. */
-const slot = (code, kind, line) => ({
-  code,
-  kind,
-  lines: [line],
-  name: code,
-  iconPath: `/assets/icons/positions/${code}.png`,
-});
-
-/** The placement registry, per line, in the shape the payload carries. */
-const PLACEMENT = {
-  frontline: [
-    slot("fisherman", "standard", "frontline"),
-    slot("scout", "standard", "frontline"),
-    slot("wave-controller", "standard", "frontline"),
-    slot("shinheuh", "shinheuh", "frontline"),
-  ],
-  backline: [
-    slot("spear-bearer", "standard", "backline"),
-    slot("light-bearer", "standard", "backline"),
-    slot("shinheuh", "shinheuh", "backline"),
-    slot("landmark", "landmark", "backline"),
-  ],
-};
-
-/** The slots a card reveals, applied the way the page's reveal applies it. */
-const revealed = (card, placement = PLACEMENT) =>
-  Object.entries(placement).flatMap(([line, slots]) =>
-    slots
-      .filter((candidate) => matchPlacementSlot(card, candidate))
-      .map((candidate) => `${line}:${candidate.kind}:${candidate.code}`)
-  );
-
-/** The reveal as it read before the registry: the card's own printed positions. */
-const printed = (card) => {
-  const codes = Object.keys(card.positions ?? {});
-  return Object.entries(PLACEMENT).flatMap(([line, slots]) =>
-    slots
-      .filter((candidate) => codes.includes(candidate.code))
-      .map((candidate) => `${line}:${candidate.kind}:${candidate.code}`)
-  );
-};
-
-const STANDARD_CARD = { kind: "standard", positions: { fisherman: {}, scout: {} }, deployLines: ["frontline"] };
-const LANDMARK_CARD = { kind: "landmark", positions: {}, deployLines: ["backline"] };
-const SHINHEUH_CARD = { kind: "shinheuh", line: "frontline", positions: {}, deployLines: ["frontline"] };
-
-/* ── the combat-slot renderer, evaluated from its own source ───────────── */
-
-/**
- * The page's mounted-element registry and its combat-slot renderer, from
- * `mountedElements` down to the end of `renderCombatSlots`. Everything in the
- * block is a declaration, so it evaluates as a unit and the renderer it ends
- * with is the page's own rather than a copy.
- */
-const COMBAT_SLOT_BLOCK = (() => {
-  const start = source.indexOf("const mountedElements = new WeakMap();");
-  const end = source.indexOf("const buildDeckBack = ");
-  if (start < 0 || end < 0) throw new Error("the page's combat-slot block was not found");
-  return source.slice(start, end);
-})();
+const MOUNTED = moduleBody("board/mounted.js");
 
 /**
  * A stand-in element. The registry work needs children, a class list, and a
@@ -176,7 +119,7 @@ const GLOSSARY = {
 };
 
 /**
- * The page's `renderCombatSlots` mounted against the stand-ins, reading the two
+ * The board's `renderCombatSlots` mounted against the stand-ins, reading the
  * real view builders and recording every `addTooltip` call.
  */
 const combatSlots = (glossary = GLOSSARY) => {
@@ -190,8 +133,9 @@ const combatSlots = (glossary = GLOSSARY) => {
     "document",
     "addTooltip",
     "buildCombatSlotViewModel",
+    "buildShinheuhSlotViewModel",
     "buildPositionTooltipEntries",
-    `${COMBAT_SLOT_BLOCK}\nreturn renderCombatSlots;`
+    `${MOUNTED}\n${moduleBody("board/combatSlots.js")}\nreturn renderCombatSlots;`
   )(
     document,
     (hoverContainer, title, texts, iconPath) => {
@@ -199,6 +143,7 @@ const combatSlots = (glossary = GLOSSARY) => {
       return Promise.resolve();
     },
     buildCombatSlotViewModel,
+    buildShinheuhSlotViewModel,
     buildPositionTooltipEntries
   );
   return {
@@ -210,6 +155,24 @@ const combatSlots = (glossary = GLOSSARY) => {
 };
 
 const RENDERERS = ["renderDecks", "renderFields", "renderHands", "renderCombatSlots"];
+
+describe("evaluating a board module from source", () => {
+  test("imports and export keywords are stripped from a CRLF checkout too", () => {
+    const source = [
+      'import { a } from "/x.js";',
+      "import {",
+      "  b,",
+      '} from "./y.js";',
+      "export const value = () => a + b;",
+      "",
+    ];
+    for (const eol of ["\n", "\r\n"]) {
+      const body = stripModule(source.join(eol));
+      expect(body).not.toMatch(/\bimport\b|\bexport\b|\r/);
+      expect(new Function("a", "b", `${body}\nreturn value;`)(1, 2)()).toBe(3);
+    }
+  });
+});
 
 describe("board rendering", () => {
   test.each(RENDERERS)("%s never empties its container", (name) => {
@@ -225,6 +188,7 @@ describe("board rendering", () => {
   });
 
   test("a snapshot arriving mid-render replaces the pending one", () => {
+    const source = read("script.js");
     const schedule = source.slice(
       source.indexOf("let pendingState = null"),
       source.indexOf("socket.on(EVENTS.GAME_INIT, scheduleRender)")
@@ -249,8 +213,8 @@ describe("board rendering", () => {
     line.appendChild(dropSlot);
     const mounts = [];
     const renderFields = new Function(
-      "document", "buildUnitViewModel", "loadComponent",
-      `${COMBAT_SLOT_BLOCK}\n${rendererBody("renderFields")}\n};\nreturn renderFields;`
+      "document", "buildUnitViewModel", "loadComponent", "buildUseAbilityAction",
+      `${MOUNTED}\n${moduleBody("board/fields.js")}\nreturn renderFields;`
     )(
       { createElement: fakeElement, querySelector: () => line },
       (unit) => unit,
@@ -258,12 +222,13 @@ describe("board rendering", () => {
         expect(component).toBe("unit-card-horizontal");
         expect(element.parent).toBe(line);
         mounts.push(element);
-      }
+      },
+      () => null
     );
     const state = { you: { field: { frontline: [{ id: "unit-1" }] } }, opponent: { field: {} } };
 
-    await renderFields(state, {});
-    await renderFields(state, {});
+    await renderFields(state, () => {});
+    await renderFields(state, () => {});
 
     expect(mounts).toHaveLength(1);
     expect(line.children).toEqual([mounts[0], dropSlot]);
@@ -271,42 +236,26 @@ describe("board rendering", () => {
 
   test("a hand press that never moved turns the card over", () => {
     // mousedown clones the drag ghost, so the card itself never sees a click
-    // event and the page is what turns it over
-    expect(source).toContain("DRAG_THRESHOLD_PX");
-    expect(source).toMatch(/if \(!moved\) toggleCardFlip\(cardDiv\)/);
+    // event and the board is what turns it over
+    const drag = read("board/drag.js");
+    expect(drag).toContain("export const DRAG_THRESHOLD_PX");
+    expect(rendererBody("beginCardDrag")).toMatch(/if \(!moved\) toggleCardFlip\(cardDiv\)/);
   });
 
   test("the card the press landed on is hidden only once the drag starts", () => {
     // hiding it on mousedown took it out of hit testing: it stopped matching
     // `:hover`, and the browser does not re-hit-test until the pointer moves
     // again, so the card stayed at its un-hovered size under a motionless cursor
-    const drag = source.slice(source.indexOf("const beginCardDrag ="), source.indexOf("const renderHands ="));
+    const drag = rendererBody("beginCardDrag");
     expect(drag).toMatch(/if \(!moved && Math\.hypot\([^)]*\) > DRAG_THRESHOLD_PX\) \{[\s\S]{0,120}cardDiv\.classList\.add\("invisible"\)/);
     // the drag's own lock keeps text under the ghost unselectable, and no longer
     // takes pointer events off the whole page
-    expect(source).toMatch(/document\.body\.classList\.add\("dragging"\)/);
-    expect(source).not.toContain("no-interaction");
+    expect(drag).toMatch(/document\.body\.classList\.add\("dragging"\)/);
+    expect(drag).not.toContain("no-interaction");
   });
 });
 
 describe("the Shinheuh combat slot", () => {
-  const shinheuhSlotViewModel = helperFromSource("buildShinheuhSlotViewModel");
-
-  test("only a live slot counts as a slot", () => {
-    // the wire always carries the field, and the shape it starts every seat in
-    // is the one `revokeShinheuhSlot` leaves when no Anima stands on the board
-    // and the one `resetShinheuhSlot` clears a spent slot back to: no slot,
-    // never a spent one
-    expect(shinheuhSlotViewModel(seat({ available: false, used: false }))).toBeNull();
-    expect(shinheuhSlotViewModel(NO_SLOT)).toBeNull();
-    expect(shinheuhSlotViewModel({ shinheuhSlot: null })).toBeNull();
-    expect(shinheuhSlotViewModel({})).toBeNull();
-    expect(shinheuhSlotViewModel(undefined)).toBeNull();
-    // the two live shapes: granted by an Anima, then spent by a Shinheuh ability
-    expect(shinheuhSlotViewModel(seat(GRANTED))).toEqual({ used: false });
-    expect(shinheuhSlotViewModel(seat(SPENT))).toEqual({ used: true });
-  });
-
   test("a seat without a slot gets no element and no placeholder", () => {
     const board = combatSlots();
     board.render({ you: NO_SLOT, opponent: NO_SLOT });
@@ -385,69 +334,18 @@ describe("the Shinheuh combat slot", () => {
 });
 
 describe("board placement", () => {
-  test("deployLines selects exactly the slots whose lines it reaches", () => {
-    expect(revealed(SHINHEUH_CARD)).toEqual(["frontline:shinheuh:shinheuh"]);
-    expect(revealed({ ...SHINHEUH_CARD, deployLines: ["backline"] })).toEqual(["backline:shinheuh:shinheuh"]);
-    // a card that reaches both lines reaches each line's own slot
-    expect(
-      revealed({
-        kind: "standard",
-        positions: { fisherman: {}, "spear-bearer": {} },
-        deployLines: ["frontline", "backline"],
-      })
-    ).toEqual(["frontline:standard:fisherman", "backline:standard:spear-bearer"]);
-  });
-
-  test("a standard card still reveals only the positions it prints", () => {
-    expect(revealed(STANDARD_CARD)).toEqual(["frontline:standard:fisherman", "frontline:standard:scout"]);
-    // the wave-controller sits on the frontline the card can reach, and the card
-    // does not print it
-    expect(revealed(STANDARD_CARD)).not.toContain("frontline:standard:wave-controller");
-    expect(revealed({ kind: "standard", positions: { scout: {} }, deployLines: ["frontline"] })).toEqual([
-      "frontline:standard:scout",
-    ]);
-  });
-
-  test("a landmark card reveals the landmark slot", () => {
-    expect(revealed(LANDMARK_CARD)).toEqual(["backline:landmark:landmark"]);
-  });
-
-  test("a conduit card reveals the conduit slot, and no other card does", () => {
-    const withConduit = {
-      ...PLACEMENT,
-      backline: [...PLACEMENT.backline, slot("conduit", "conduit", "backline")],
-    };
-    expect(revealed({ kind: "conduit", deployLines: ["backline"] }, withConduit)).toEqual(["backline:conduit:conduit"]);
-    for (const card of [STANDARD_CARD, LANDMARK_CARD, SHINHEUH_CARD]) {
-      expect(revealed(card, withConduit)).not.toContain("backline:conduit:conduit");
-    }
-  });
-
-  test("a reveal reverted to the card's printed positions misses the landmark and the shinheuh", () => {
-    // for a standard unit the printed positions are the same answer
-    expect(printed(STANDARD_CARD)).toEqual(revealed(STANDARD_CARD));
-    // for a landmark or a shinheuh they are no answer at all
-    expect(printed(LANDMARK_CARD)).toEqual([]);
-    expect(revealed(LANDMARK_CARD)).toEqual(["backline:landmark:landmark"]);
-    expect(printed(SHINHEUH_CARD)).toEqual([]);
-    expect(revealed(SHINHEUH_CARD)).toEqual(["frontline:shinheuh:shinheuh"]);
-  });
-
-  test("a landmark on the field marks the landmark slot as replacing it", () => {
-    const landmarkSlot = PLACEMENT.backline.find((candidate) => candidate.kind === "landmark");
-    const shinheuhSlot = PLACEMENT.frontline.find((candidate) => candidate.kind === "shinheuh");
-    expect(replacesFieldUnit(landmarkSlot, [{ card: { kind: "landmark" } }])).toBe(true);
-    expect(replacesFieldUnit(landmarkSlot, [])).toBe(false);
-    expect(replacesFieldUnit(landmarkSlot, [{ card: { kind: "shinheuh" } }])).toBe(false);
-    expect(replacesFieldUnit(shinheuhSlot, [{ card: { kind: "landmark" } }])).toBe(false);
-  });
-
   test("the drop targets are built from the placement registry", () => {
     const body = rendererBody("prepareBoard");
     expect(body).toMatch(/placement\?\.\[line\]/);
     // nothing finds a line's positions by filtering the payload's keys: the
     // registry's own key carries no `.line`
     expect(body).not.toMatch(/\.line === line/);
+  });
+
+  test("the slots reveal by the shared placement rule", () => {
+    expect(read("board/placementSlots.js")).toContain(
+      'import { matchPlacementSlot, replacesFieldUnit } from "/game/placement.js";'
+    );
   });
 
   test("prepareBoard reconciles the slots it mounted, so a rebuild adds none", () => {
@@ -461,16 +359,48 @@ describe("board placement", () => {
   });
 });
 
-describe("drag cleanup", () => {
-  test("a drag that ends outside a target leaves no dragged hand id behind", () => {
-    const start = source.indexOf("const clearDraggedHandIds = ");
-    const cleanup = source.slice(start, source.indexOf("\n};", start));
-    for (const name of ["draggedCardHandId", "draggedSkillHandId", "draggedEquipmentHandId"]) {
-      expect(cleanup).toContain(`${name} = null;`);
+describe("the drag record", () => {
+  afterEach(clearDragged);
+
+  test("a drop target reads only a drag of its own kind", () => {
+    setDragged("skill", 2);
+    expect(draggedHandIndex("skill")).toBe(2);
+    expect(draggedHandIndex("unit")).toBeNull();
+    expect(draggedHandIndex("equipment")).toBeNull();
+  });
+
+  test("the first hand slot is a drag, not an absent one", () => {
+    setDragged("unit", 0);
+    expect(draggedHandIndex("unit")).toBe(0);
+  });
+
+  test("a new drag replaces the previous record", () => {
+    setDragged("unit", 1);
+    setDragged("equipment", 3);
+    expect(draggedHandIndex("unit")).toBeNull();
+    expect(draggedHandIndex("equipment")).toBe(3);
+  });
+
+  test("clearing leaves no drag of any kind behind", () => {
+    setDragged("unit", 1);
+    clearDragged();
+    for (const kind of ["unit", "skill", "equipment"]) expect(draggedHandIndex(kind)).toBeNull();
+  });
+
+  test("each drop target guards on its own kind and consumes the record", () => {
+    const placementSlots = read("board/placementSlots.js");
+    expect(placementSlots).toMatch(/draggedHandIndex\("unit"\);\s*if \(handIndex === null\) return;/);
+    const setup = read("board/setup.js");
+    for (const kind of ["skill", "equipment"]) {
+      expect(setup).toMatch(new RegExp(`draggedHandIndex\\("${kind}"\\);\\s*if \\(handIndex === null\\) return;`));
     }
+    expect(placementSlots).toContain("clearDragged();");
+    expect(setup.match(/clearDragged\(\);/g)).toHaveLength(2);
+  });
+
+  test("a drag that ends outside a target leaves no record behind", () => {
     // every drag ends through it, so a card released over the player's own side
-    // cannot leave an id for the next click to play
-    const drag = source.slice(source.indexOf("const beginCardDrag ="), source.indexOf("const renderHands ="));
-    expect(drag).toMatch(/cleanupDropTargets\(\);\s*clearDraggedHandIds\(\);/);
+    // cannot leave a record for the next click to play
+    expect(rendererBody("beginCardDrag")).toMatch(/cleanupDropTargets\(\);\s*clearDragged\(\);/);
   });
 });

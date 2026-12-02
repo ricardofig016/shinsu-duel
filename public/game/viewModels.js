@@ -238,6 +238,30 @@ export function buildCombatSlotViewModel(playerState, code) {
 }
 
 /**
+ * How a seat's Shinheuh slot reads, or null when the seat has none.
+ *
+ * The wire always carries the field, so its flags are the signal:
+ * `CombatSlotService.grantShinheuhSlot` leaves `{ available: true, used:
+ * false }`, `consumeShinheuhSlot` leaves `{ available: false, used: true }`,
+ * and a slot that was never granted, was revoked because no Anima stood on the
+ * board, or was reset at round end reads `{ available: false, used: false }`.
+ * Only the two live states earn an element: a slot is a rare Anima resource,
+ * and an empty frame beside the five position slots would be noise the seat
+ * can do nothing with.
+ *
+ * Spent is `available === false`, the same rule `buildCombatSlotViewModel`
+ * applies to a position slot and the same answer `isShinheuhSlotAvailable`
+ * gives the engine, which refuses a Shinheuh ability once
+ * `consumeShinheuhSlot` cleared the flag. The two flags cannot disagree while
+ * the slot lives: consuming clears `available` and sets `used` together.
+ */
+export function buildShinheuhSlotViewModel(playerState) {
+  const slot = playerState?.shinheuhSlot;
+  if (!slot || (slot.available !== true && slot.used !== true)) return null;
+  return { used: slot.available === false };
+}
+
+/**
  * The fire charge panel state. The core Hwayeomsa ability needs one of your
  * field units carrying the `hwayeomsa` attribute; charges accumulate on your
  * player state.
