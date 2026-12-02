@@ -35,24 +35,6 @@ export function normalizeTrait(value) {
   return toCode(value);
 }
 
-// Keywords compile to uniform objects: a bare string becomes { code }, and an
-// authored { code, raw } object carries its display text. The compiled shape
-// mirrors compiled traits ({ code, value? }) — one representation per keyword.
-export function normalizeKeyword(value) {
-  if (typeof value === "string") {
-    if (value.trim() === "") throw new Error(`keywords: empty keyword`);
-    return { code: toCode(value) };
-  }
-  if (value && typeof value === "object" && typeof value.code === "string" && value.code.trim() !== "") {
-    const keyword = { code: toCode(value.code) };
-    if (typeof value.raw === "string" && value.raw.trim() !== "") {
-      keyword.raw = value.raw;
-    }
-    return keyword;
-  }
-  throw new Error(`keywords: expected a string or { code, raw } object, got ${JSON.stringify(value)}`);
-}
-
 // Position filters in target/predicate descriptors map display names to codes.
 // The special kinds (shinheuh/landmark/conduit) are filtered via `kind`/`line`,
 // not `position`, so position filters only ever reference the five main positions.

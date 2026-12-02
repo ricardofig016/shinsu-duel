@@ -1,7 +1,7 @@
 import { toCode } from "./code.js";
 import { ATTRIBUTE_CODES } from "./attribute-code.js";
 import { POSITION_CODES } from "./position-code.js";
-import { normalizeKeyword, normalizeKind, normalizeLine, parseTrait } from "./compile-normalize.js";
+import { normalizeKind, normalizeLine, parseTrait } from "./compile-normalize.js";
 import { compileEntries, compileRequirements } from "./compile-nodes.js";
 import { linkRegistryFor } from "./compile-link-registry.js";
 import { tokenizeSegments } from "../../public/utils/card-text.js";
@@ -50,7 +50,6 @@ export function compileCard(rawCard, allCards, linkRegistry = linkRegistryFor([r
     series: rawCard.series ? toCode(rawCard.series) : null,
     sobriquet: rawCard.sobriquet || null,
     cost: rawCard.cost ?? 0,
-    keywords: (rawCard.keywords || []).map(normalizeKeyword),
     deckConstraints: compileDeckConstraints(rawCard.deckConstraints, cardName, linkRegistry),
   };
 
@@ -163,7 +162,6 @@ export function cleanCompiled(card) {
   if (card.evolvedFrom === null) delete card.evolvedFrom;
   if (card.igniteInto === null) delete card.igniteInto;
   if (card.ignitedFrom === null) delete card.ignitedFrom;
-  if (card.keywords && card.keywords.length === 0) delete card.keywords;
   if (!card.rules || card.rules.length === 0) delete card.rules;
 
   // Positions are meaningful only for standard units; delete when empty

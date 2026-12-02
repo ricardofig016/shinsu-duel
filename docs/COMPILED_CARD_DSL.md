@@ -166,17 +166,6 @@ Shared metadata:
 
 - `series` — an explicit grouping key for related cards (e.g. `incinerate` for Incinerate I–IV, `thorn-fragment` for First–Fourth Thorn Fragment). It is a first-class data contract, not a name convention: cards in the same series declare the same `series` code explicitly, and card targets reference a series via `card.series`. Normalized like `affiliations` (dash-cased code).
 
-- `keywords` — identity markers, independent of `type`/`attributes`. Each item is either a bare string or an object carrying the player-visible identity text:
-
-  ```yaml
-  keywords:
-    - blood-mad # machine identity only
-    - code: blood-mad # identity + visible text
-      raw: "i am Blood Mad"
-  ```
-
-  The compiled form is a uniform object — `{ code }` or `{ code, raw }` — mirroring compiled traits (`{ code, value? }`). Identity mechanics query by `code`; the UI renders `raw`. Use the object form whenever the player should see the keyword's text on the card. A group of cards that share an identity also used for card resolution is a `series`, not a keyword.
-
 - `deckConstraints` — deck-construction rules authored in YAML (see [Deck constraints](#deck-constraints)). Each constraint carries required display text (`raw` authored, `text` segments compiled).
 
 Card-level keywords (Quick, Free) that apply to the whole card — not to a single effect — are authored as marker nodes: `{ type: quick, raw: "i am Quick" }`. See [Structural](#structural).

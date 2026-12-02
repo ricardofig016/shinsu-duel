@@ -11,7 +11,7 @@ Read the listed files **in order**. Each task needs a different subset; you rare
 ### Add a new card
 
 1. [`RULES.md`](../RULES.md) — the game vocabulary (keywords, conditions, traits, positions, attributes) and mechanics the card must match.
-2. [`docs/COMPILED_CARD_DSL.md`](./COMPILED_CARD_DSL.md) — the full structured-node grammar (nodes, targets, predicates, modifiers, triggers, deck constraints, keywords).
+2. [`docs/COMPILED_CARD_DSL.md`](./COMPILED_CARD_DSL.md) — the full structured-node grammar (nodes, targets, predicates, modifiers, triggers, deck constraints).
 3. [`scripts/card-create.js`](../scripts/card-create.js) — the scaffold for a new card (`npm run create:card <type> <name>`).
 4. [`scripts/card-validate.js`](../scripts/card-validate.js) — **domain rules the schema does not enforce**: allowed affiliations/traits/positions/attributes, rank→cost ranges, filename convention, evolution/ignition cross-reference existence.
 5. Copy an existing card of the same type as a structural template (see _Reference cards_ below).

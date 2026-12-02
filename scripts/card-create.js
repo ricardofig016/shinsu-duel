@@ -38,7 +38,6 @@ evolve:
 traits:
 attributes:
 affiliations:
-keywords:
 deckConstraints:
 `,
   skill: `type: skill
@@ -50,7 +49,6 @@ effects:
   #   amount: 2
   #   target: { side: enemy }
   #   raw: "deal 2 to an enemy"
-keywords:
 deckConstraints:
 `,
   equipment: `type: equipment
@@ -64,7 +62,6 @@ effects:
   #   target: { side: bearer }
   #   raw: "the bearer has Strong 1"
 ignition:
-keywords:
 deckConstraints:
 `,
 };

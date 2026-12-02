@@ -39,7 +39,6 @@ export default class Card {
     this.passiveAbilities = cardData.passives || []; // unified DSL objects
     this.rules = cardData.rules || []; // landmark-only always-on battlefield rules
     this.attributes = cardData.attributes || [];
-    this.keywords = cardData.keywords || [];
     this.requirements = cardData.requirements || [];
     this.effects = cardData.effects || [];
     this.deckConstraints = cardData.deckConstraints || [];

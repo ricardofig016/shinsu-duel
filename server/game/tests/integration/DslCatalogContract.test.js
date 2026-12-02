@@ -205,6 +205,26 @@ describe("DSL catalog contract", () => {
       .toThrow('card.effects[0]: unknown node type "definitely_not_cataloged"');
   });
 
+  test("rejects card identity keywords in source and compiled data", () => {
+    const ajv = new Ajv({ strict: false });
+    const validateSource = ajv.compile(sourceSchema);
+    const validateCompiled = ajv.compile(compiledSchema);
+    const effect = { type: "deal_damage", amount: 2, target: { side: "enemy" } };
+    const source = {
+      type: "skill", name: "Test Skill", cost: 1, requirements: [],
+      effects: [{ ...effect, raw: "Deal 2 damage to an enemy" }],
+    };
+    const compiled = {
+      cardId: 1, slug: "test_skill", type: "skill", name: "Test Skill", cost: 1,
+      effects: [{ ...effect, text: ["Deal 2 damage to an enemy"] }], deckConstraints: [],
+    };
+
+    expect(validateSource(source)).toBe(true);
+    expect(validateSource({ ...source, keywords: ["test-group"] })).toBe(false);
+    expect(validateCompiled({ 1: compiled })).toBe(true);
+    expect(validateCompiled({ 1: { ...compiled, keywords: [{ code: "test-group" }] } })).toBe(false);
+  });
+
   test.each([sourceSchema, compiledSchema])("validates scaled damage in $title", (schema) => {
     const ajv = new Ajv({ strict: false });
     ajv.addSchema(schema);

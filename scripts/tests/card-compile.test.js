@@ -153,8 +153,6 @@ attributes: []
 affiliations: []
 abilities: []
 passives: []
-keywords:
-  - Jeonsul Baang
 deckConstraints:
   - type: unreachable
     raw: "i am Unreachable"
@@ -176,7 +174,6 @@ deckConstraints:
     expect(Object.keys(written)).toHaveLength(2);
     const unit = Object.values(written).find((card) => card.name === "Test Unit");
     expect(unit.deckConstraints[0]).toEqual({ type: "unreachable", text: ["i am Unreachable"] });
-    expect(unit.keywords).toEqual([{ code: "jeonsul-baang" }]);
   });
 
   test("fails fast on a prose effect instead of guessing meaning", async () => {
