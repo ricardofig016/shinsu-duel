@@ -1,20 +1,8 @@
+import { matchCaption } from '/game/matchCaptions.js';
 import { matchTiming } from '/game/matchTiming.js';
 
 const preferenceKey = 'shinsu.matchPlayback';
 const speeds = [0.5, 1, 2, 4];
-const nameOf = (data) => data.unit?.card?.name ?? data.target?.card?.name ?? 'Unit';
-const cues = {
-  'unit.deployed': (d, viewer) => d.owner === viewer ? `You deployed ${nameOf(d)}` : `${d.owner} played ${nameOf(d)} from hand`,
-  'unit.summoned': (d) => `${nameOf(d)} was summoned`,
-  'unit.damaged': (d, _v, cause) => `${(cause?.kind === 'condition' ? cause.key : cause?.unit?.card?.name ?? cause?.card?.name ?? 'Damage')}: ${nameOf(d)} −${d.amount} HP`,
-  'unit.healed': (d) => `${nameOf(d)} +${d.amount} HP`,
-  'unit.removed': (d) => `${nameOf(d)} left the board`,
-  'unit.saved': (d) => `${nameOf(d)} survived with Undying`,
-  'damage.prevented': (d) => `${nameOf(d)} blocked the hit`,
-  'passive.triggered': (d) => `${nameOf(d)}: passive triggered`,
-  'round.ending': (d) => `Round ${d.round} ending`,
-  'turn.started': (d, viewer) => d.username === viewer ? 'Your turn' : `${d.username}'s turn`,
-};
 
 function wait(duration, signal) {
   return new Promise((resolve) => {
@@ -29,22 +17,35 @@ function wait(duration, signal) {
   });
 }
 
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
 export function createMatchPresentation(showPeekReveal) {
-  const cue = document.querySelector('#match-cue');
-  const toggle = document.querySelector('#match-cues');
+  const visuals = document.querySelector('#match-visuals');
+  const captionList = document.querySelector('#match-captions');
+  const cuesButton = document.querySelector('#match-cues');
+  const captionsButton = document.querySelector('#match-caption-toggle');
   const speed = document.querySelector('#match-speed');
   const peekButton = document.querySelector('#match-peek');
-  const settings = { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, speed: 1 };
+  const settings = { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, captions: false, speed: 1 };
   try {
     const saved = JSON.parse(localStorage.getItem(preferenceKey));
     if (typeof saved?.enabled === 'boolean') settings.enabled = saved.enabled;
+    if (typeof saved?.captions === 'boolean') settings.captions = saved.captions;
     if (speeds.includes(saved?.speed)) settings.speed = saved.speed;
   } catch { /* Playback is usable without storage. */ }
   let lastPeek = null;
-  let activeDwell = null;
+  let activeBeat = null;
   function sync() {
-    toggle.textContent = settings.enabled ? 'Cues on' : 'Cues off';
-    toggle.setAttribute('aria-pressed', String(settings.enabled));
+    cuesButton.textContent = settings.enabled ? 'Cues on' : 'Cues off';
+    cuesButton.setAttribute('aria-pressed', String(settings.enabled));
+    captionsButton.textContent = settings.captions ? 'Captions on' : 'Captions off';
+    captionsButton.setAttribute('aria-pressed', String(settings.captions));
+    captionList.hidden = !settings.captions;
     speed.textContent = `${settings.speed}×`;
   }
   function save() {
@@ -52,9 +53,13 @@ export function createMatchPresentation(showPeekReveal) {
     try { localStorage.setItem(preferenceKey, JSON.stringify(settings)); } catch { /* Optional preference. */ }
   }
   sync();
-  toggle.addEventListener('click', () => {
+  cuesButton.addEventListener('click', () => {
     settings.enabled = !settings.enabled;
-    if (!settings.enabled) activeDwell?.abort();
+    if (!settings.enabled) activeBeat?.abort();
+    save();
+  });
+  captionsButton.addEventListener('click', () => {
+    settings.captions = !settings.captions;
     save();
   });
   speed.addEventListener('click', () => {
@@ -62,30 +67,33 @@ export function createMatchPresentation(showPeekReveal) {
     save();
   });
   peekButton.addEventListener('click', () => { if (lastPeek) showPeekReveal(lastPeek); });
+
+  async function playCue(step, viewer, duration, signal) {
+    const visual = element('div', 'match-placeholder-cue');
+    visual.style.animationDuration = `${duration}ms`;
+    const caption = settings.captions ? element('li', 'match-caption', matchCaption(step, viewer)) : null;
+    visuals.append(visual);
+    if (caption) captionList.append(caption);
+    try { await wait(duration, signal); }
+    finally { visual.remove(); caption?.remove(); }
+  }
+
   return async (steps, { after, signal }) => {
     const viewer = after.you.username;
-    const lines = [];
-    let duration = 0;
+    const cues = [];
     for (const step of steps) {
       if (step.type === 'card.revealed') {
         lastPeek = step.data;
         peekButton.hidden = false;
         showPeekReveal(lastPeek);
       }
-      const ms = matchTiming(step, viewer, settings);
-      if (ms > 0) {
-        duration = Math.max(duration, ms);
-        const line = cues[step.type]?.(step.data, viewer, step.cause);
-        if (line) lines.push(line);
-      }
+      const duration = matchTiming(step, viewer, settings);
+      if (duration > 0) cues.push([step, duration]);
     }
-    if (!duration) return;
-    if (lines.length) {
-      cue.textContent = lines.join(' · ');
-      cue.hidden = false;
-    }
-    activeDwell = new AbortController();
-    try { await wait(duration, AbortSignal.any([signal, activeDwell.signal])); }
-    finally { activeDwell = null; cue.hidden = true; }
+    if (!cues.length) return;
+    activeBeat = new AbortController();
+    const beatSignal = AbortSignal.any([signal, activeBeat.signal]);
+    try { await Promise.all(cues.map(([step, duration]) => playCue(step, viewer, duration, beatSignal))); }
+    finally { activeBeat = null; }
   };
 }

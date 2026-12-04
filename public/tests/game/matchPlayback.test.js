@@ -1,5 +1,6 @@
 import { MatchPlayback } from '../../game/matchPlayback.js';
-import { matchTiming } from '../../game/matchTiming.js';
+import { matchCaption } from '../../game/matchCaptions.js';
+import { MATCH_TIMING, matchTiming } from '../../game/matchTiming.js';
 
 const state = (revision, round = revision) => ({ gameId: 'match', revision, round, you: { username: 'Alice' } });
 const step = (id, beat, round) => ({ id, beat, type: 'round.started', data: {}, patch: { round } });
@@ -91,6 +92,20 @@ test('timing can vary by perspective, speed, and presentation key', () => {
   expect(matchTiming(entry, 'Bob', { ...settings, enabled: false })).toBe(0);
   expect(matchTiming({ ...entry, presentation: 'ultimate' }, 'Alice', settings,
     { presets: {}, steps: {}, presentations: { ultimate: { duration: 5000 } } })).toBe(2500);
+});
+
+test('every step without its own cue gets the placeholder timing', () => {
+  const settings = { enabled: true, speed: 2 };
+  const step = { type: 'card.drawn', data: { owner: 'Alice' } };
+  expect(matchTiming(step, 'Alice', settings)).toBe(MATCH_TIMING.presets.placeholder / 2);
+  expect(matchTiming(step, 'Alice', { ...settings, enabled: false })).toBe(0);
+  expect(matchTiming(step, 'Alice', settings, { presets: {}, steps: {}, presentations: {} })).toBe(0);
+});
+
+test('captions describe known steps and name every other step', () => {
+  expect(matchCaption({ type: 'unit.deployed', data: { owner: 'Bob', unit: { card: { name: 'Bam' } } } }, 'Alice'))
+    .toBe('Bob played Bam from hand');
+  expect(matchCaption({ type: 'card.drawn', data: { owner: 'Bob' } }, 'Alice')).toBe('card.drawn');
 });
 
 test('a failed baseline render asks for another baseline', async () => {

@@ -513,18 +513,55 @@ body.dragging .tooltip-frame {
   gap: 0.35rem;
 }
 
-#match-cue {
+#match-visuals {
   position: fixed;
   z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+
+.match-placeholder-cue {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4rem;
+  height: 4rem;
+  border: 3px solid var(--gold);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: match-placeholder-pulse ease-out both;
+}
+
+@keyframes match-placeholder-pulse {
+  from { opacity: 0.9; transform: translate(-50%, -50%) scale(0.4); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+}
+
+#match-captions {
+  position: fixed;
+  z-index: 6;
   top: 43%;
   left: 50%;
-  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
   max-width: 80vw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#match-captions[hidden] {
+  display: none;
+}
+
+.match-caption {
   padding: 0.45rem 0.8rem;
   background: rgb(0 0 0 / 82%);
-  color: white;
+  color: var(--text);
   text-align: center;
-  pointer-events: none;
 }
 
 .match-input-locked #you-container .pass-button-frame {

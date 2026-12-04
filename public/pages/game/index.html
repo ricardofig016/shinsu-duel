@@ -131,10 +131,12 @@
     <!-- position switch chooser -->
     <aside id="match-playback-controls" class="themed-buttons" aria-label="Match playback">
       <button id="match-cues" type="button" aria-pressed="true">Cues on</button>
+      <button id="match-caption-toggle" type="button" aria-pressed="false">Captions off</button>
       <button id="match-speed" type="button" aria-label="Change playback speed">1×</button>
       <button id="match-peek" type="button" hidden>Revealed hand</button>
     </aside>
-    <div id="match-cue" role="status" aria-live="polite" hidden></div>
+    <div id="match-visuals" aria-hidden="true"></div>
+    <ol id="match-captions" role="status" aria-live="polite" hidden></ol>
     <div id="position-chooser" class="hidden"></div>
 
     <!-- pending decision prompt -->

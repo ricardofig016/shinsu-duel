@@ -1,5 +1,6 @@
 export const MATCH_TIMING = Object.freeze({
-  presets: { hit: 450, heal: 400, entry: 500, banner: 650, reveal: 300 },
+  presets: { placeholder: 300, hit: 450, heal: 400, entry: 500, banner: 650, reveal: 300 },
+  default: { preset: "placeholder" },
   steps: {
     "unit.damaged": { preset: "hit" },
     "unit.healed": { preset: "heal" },
@@ -19,7 +20,7 @@ export const MATCH_TIMING = Object.freeze({
 export function matchTiming(step, viewer, settings, config = MATCH_TIMING) {
   const owner = step.data.owner ?? step.data.username ?? step.data.target?.owner ?? step.data.unit?.owner;
   const side = owner === viewer ? 'self' : 'opponent';
-  const profile = config.presentations[step.presentation] ?? config.steps[step.type] ?? {};
+  const profile = config.presentations[step.presentation] ?? config.steps[step.type] ?? config.default ?? {};
   const variant = { ...profile, ...profile[side] };
   return settings.enabled ? (variant.duration ?? config.presets[variant.preset] ?? 0) / settings.speed : 0;
 }
