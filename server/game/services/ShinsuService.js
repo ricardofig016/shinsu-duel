@@ -1,3 +1,5 @@
+import EVT from "../EventCatalog.js";
+
 /**
  * Canonical shinsu pool management per RULES.md §Resources.
  *
@@ -16,7 +18,7 @@ export default class ShinsuService {
    * Reset shinsu at round start: carry over up to 2 unspent as recharged,
    * fill normal pool up to round cap.
    */
-  static reset(playerState, round) {
+  static reset(playerState, round, eventBus) {
     const unspent = (playerState.shinsu?.normalAvailable || 0) +
       (playerState.shinsu?.recharged || 0);
     playerState.shinsu = {
@@ -24,6 +26,7 @@ export default class ShinsuService {
       normalAvailable: Math.min(ShinsuService.MAX_NORMAL, round),
       recharged: Math.min(ShinsuService.MAX_RECHARGED, unspent),
     };
+    eventBus?.emit(EVT.SHINSU_RESET, { owner: playerState.username, round });
   }
 
   /** @returns {number} Total shinsu (normal + recharged). */
@@ -45,7 +48,7 @@ export default class ShinsuService {
    * Spend shinsu: deduct recharged first, then normal.
    * @returns {{ spent: number }} Amount actually spent.
    */
-  static spend(playerState, amount) {
+  static spend(playerState, amount, eventBus) {
     const s = playerState.shinsu;
     if (!s) throw new Error("ShinsuService: playerState.shinsu not initialized");
 
@@ -59,6 +62,7 @@ export default class ShinsuService {
     s.normalAvailable -= (amount - fromRecharged);
     s.normalSpent += (amount - fromRecharged);
 
+    if (amount > 0) eventBus?.emit(EVT.SHINSU_SPENT, { owner: playerState.username, spent: amount });
     return { spent: amount };
   }
 

@@ -47,10 +47,10 @@ describe("game-init: the exact per-player projection on start", () => {
     const session = harness.registry.get(roomCode);
 
     expect(alice.lastPayloadOf(EVENTS.GAME_INIT)).toEqual(
-      buildStateView({ game: session.game, revision: session.revision, username: "Alice" })
+      { ...buildStateView({ game: session.game, revision: session.revision, username: "Alice" }), gameId: session.gameId }
     );
     expect(bob.lastPayloadOf(EVENTS.GAME_INIT)).toEqual(
-      buildStateView({ game: session.game, revision: session.revision, username: "Bob" })
+      { ...buildStateView({ game: session.game, revision: session.revision, username: "Bob" }), gameId: session.gameId }
     );
     expect(session.revision).toBe(1);
   });
@@ -132,8 +132,8 @@ describe("game-update: broadcasts after accepted actions", () => {
     alice.emit(EVENTS.GAME_ACTION, PASS_TURN);
     const [aliceUpdate, bobUpdate] = await Promise.all([aliceReceives, bobReceives]);
 
-    expect(aliceUpdate).toEqual(buildStateView({ game: session.game, revision: session.revision, username: "Alice" }));
-    expect(bobUpdate).toEqual(buildStateView({ game: session.game, revision: session.revision, username: "Bob" }));
+    expect(aliceUpdate).toMatchObject({ ...buildStateView({ game: session.game, revision: session.revision, username: "Alice" }), gameId: session.gameId });
+    expect(bobUpdate).toMatchObject({ ...buildStateView({ game: session.game, revision: session.revision, username: "Bob" }), gameId: session.gameId });
     expect(aliceUpdate.revision).toBe(2);
     expect(aliceUpdate.currentTurn).toBe("Bob");
     // Alice passed, so Bob's pass would end the round and the button says so.
@@ -429,7 +429,7 @@ describe("game-over: exact delivery to both seats", () => {
     const session = harness.registry.get(seated.roomCode);
     session.game.playerStates.Alice.deck = [];
     seated.alice.emit(EVENTS.GAME_ACTION, PASS_TURN);
-    await seated.alice.next(EVENTS.GAME_UPDATE);
+    await Promise.all([seated.alice.next(EVENTS.GAME_UPDATE), seated.bob.next(EVENTS.GAME_UPDATE)]);
     seated.bob.emit(EVENTS.GAME_ACTION, PASS_TURN);
     return { ...seated, session };
   };
@@ -450,7 +450,7 @@ describe("game-over: exact delivery to both seats", () => {
 
     for (const client of [alice, bob]) {
       expect(client.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
-      expect(client.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual(RESULT);
+      expect(client.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual({ ...RESULT, playAgain: false });
     }
     expect(session.game.gameOver).toEqual(RESULT);
   });
@@ -547,7 +547,7 @@ describe("game-waiting: the lone player is not left in silence", () => {
   });
 });
 
-describe("game-hand-peek: targeted delivery through a real action", () => {
+describe("card.revealed: viewer-only playback through a real action", () => {
   test("the reveal reaches the observer's connection only", async () => {
     const { roomCode, alice, bob } = await harness.seatPlayers({
       hands: { Alice: ["Test Scout"], Bob: ["Test Shinheuh"] },
@@ -556,15 +556,14 @@ describe("game-hand-peek: targeted delivery through a real action", () => {
     const scout = deployUnit(session.game, "Alice", "Test Scout", "scout");
     session.game.currentTurn = "Alice";
 
-    const peek = alice.next(EVENTS.GAME_HAND_PEEK);
+    const update = alice.next(EVENTS.GAME_UPDATE);
     alice.emit(EVENTS.GAME_ACTION, {
       type: "use-ability-action",
       data: { unitId: scout.id, abilityCode: "0" },
     });
 
-    expect(await peek).toEqual({
+    expect((await update).steps.find((step) => step.type === "card.revealed").data).toEqual({
       owner: "Bob",
-      observer: "Alice",
       cards: [expect.objectContaining({ name: expect.any(String), cost: expect.any(Number) })],
     });
 
@@ -574,6 +573,6 @@ describe("game-hand-peek: targeted delivery through a real action", () => {
       () => alice.payloadsOf(EVENTS.GAME_UPDATE).length >= 1 && bob.payloadsOf(EVENTS.GAME_UPDATE).length >= 1,
       "the ability action never completed for both seats."
     );
-    expect(bob.payloadsOf(EVENTS.GAME_HAND_PEEK)).toEqual([]);
+    expect(bob.lastPayloadOf(EVENTS.GAME_UPDATE).steps.some((step) => step.type === "card.revealed")).toBe(false);
   });
 });

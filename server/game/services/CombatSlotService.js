@@ -17,18 +17,21 @@ export default class CombatSlotService {
     return slot ? slot.available : true;
   }
 
-  static consume(playerState, positionCode) {
+  static consume(playerState, positionCode, eventBus) {
     const slot = playerState?.combatSlots?.[positionCode];
     if (!slot || !slot.available) return false;
     slot.available = false;
+    eventBus?.emit(EVT.COMBAT_SLOT_CHANGED, { owner: playerState.username, positionCode, reason: "spent" });
     return true;
   }
 
-  static resetAll(playerState) {
+  static resetAll(playerState, eventBus) {
     if (!playerState?.combatSlots) return;
+    const changed = Object.values(playerState.combatSlots).some((slot) => !slot.available);
     for (const code of Object.keys(playerState.combatSlots)) {
       playerState.combatSlots[code].available = true;
     }
+    if (changed) eventBus?.emit(EVT.COMBAT_SLOT_CHANGED, { owner: playerState.username, reason: "reset" });
   }
 
   // ── Shinheuh combat slot (Anima attribute) ───────────────────────────
@@ -37,10 +40,11 @@ export default class CombatSlotService {
     return playerState?.shinheuhSlot?.available === true;
   }
 
-  static consumeShinheuhSlot(playerState) {
+  static consumeShinheuhSlot(playerState, eventBus) {
     if (!playerState?.shinheuhSlot?.available) return false;
     playerState.shinheuhSlot.available = false;
     playerState.shinheuhSlot.used = true;
+    eventBus?.emit(EVT.COMBAT_SLOT_CHANGED, { owner: playerState.username, positionCode: "shinheuh", reason: "spent" });
     return true;
   }
 
@@ -56,16 +60,20 @@ export default class CombatSlotService {
     }
   }
 
-  static revokeShinheuhSlot(playerState) {
+  static revokeShinheuhSlot(playerState, eventBus) {
     if (playerState?.shinheuhSlot) {
+      const changed = playerState.shinheuhSlot.available;
       playerState.shinheuhSlot.available = false;
+      if (changed) eventBus?.emit(EVT.COMBAT_SLOT_CHANGED, { owner: playerState.username, positionCode: "shinheuh", reason: "revoked" });
     }
   }
 
-  static resetShinheuhSlot(playerState) {
+  static resetShinheuhSlot(playerState, eventBus) {
     if (playerState?.shinheuhSlot) {
       playerState.shinheuhSlot.available = false;
+      const changed = playerState.shinheuhSlot.used;
       playerState.shinheuhSlot.used = false;
+      if (changed) eventBus?.emit(EVT.COMBAT_SLOT_CHANGED, { owner: playerState.username, positionCode: "shinheuh", reason: "reset" });
     }
   }
 }

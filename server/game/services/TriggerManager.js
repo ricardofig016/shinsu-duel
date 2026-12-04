@@ -135,7 +135,7 @@ export default class TriggerManager {
         break;
       case "deal_damage":
         this._subscribeEvent(unitId, EVT.DAMAGE_APPLIED, targetCardId, transformType, gameState,
-          (payload) => payload.sourceId === unitId && meetsDamageThreshold(trigger, payload));
+          (payload) => payload.damageCause !== "condition" && payload.sourceId === unitId && meetsDamageThreshold(trigger, payload));
         break;
       case "equipment_ignited":
         // "when my equipment ignites" — only the bearer of the ignited

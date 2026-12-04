@@ -40,6 +40,7 @@ export default class DeployUnitAction extends ActionHandler {
     if (effectiveCost > gameState.getTotalShinsu(username))
       throw new Error("Not enough shinsu to deploy this unit.");
 
+    LifecycleEngine.validateDeploy(gameState, username, handId, placedPositionCode);
     return true;
   }
 

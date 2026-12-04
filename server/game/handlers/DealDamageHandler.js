@@ -82,6 +82,7 @@ export default class DealDamageHandler extends BaseHandler {
       targetId,
       amount: actualDamage,
       hitAmount: damage,
+      ...(payload.damageCause ? { damageCause: payload.damageCause } : {}),
       remainingHp: unit.currentHp,
     });
 

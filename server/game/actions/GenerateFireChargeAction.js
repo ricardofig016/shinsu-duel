@@ -12,6 +12,8 @@ export default class GenerateFireChargeAction extends ActionHandler {
     super.validate(data);
     if (!gameState.playerStates[data.username]) throw new Error(`Player ${data.username} not found.`);
     if (gameState.currentTurn !== data.username) throw new Error("It's not your turn.");
+    const refusal = gameState._attributeRegistry.get("hwayeomsa").chargeRefusal(data.username, gameState);
+    if (refusal) throw new Error(refusal);
   }
 
   execute(data, gameState) {

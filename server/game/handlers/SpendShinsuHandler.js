@@ -25,7 +25,7 @@ export default class SpendShinsuHandler extends BaseHandler {
     const beforeRecharged = player.shinsu.recharged;
 
     // Delegate to authoritative ShinsuService
-    ShinsuService.spend(player, amount);
+    ShinsuService.spend(player, amount, gameState.eventBus);
 
     context.emitChild(EVT.SHINSU_CHANGED, {
       owner,

@@ -27,6 +27,7 @@ export default class EquipEquipmentAction extends ActionHandler {
     const cost = ModifierService.getEffectiveCost(card, data.username, gameState);
     if (!ShinsuService.canAfford(player, cost)) throw new Error("Not enough shinsu to equip.");
     RequirementValidator.validate(card.requirements, { gameState, username: data.username, card, sourceUnit: targetUnit, targetUnit });
+    LifecycleEngine.validateEquipment(gameState, data.username, data.handId, targetUnit);
   }
 
   execute(data, gameState) {

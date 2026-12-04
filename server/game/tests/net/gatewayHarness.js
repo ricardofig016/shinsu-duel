@@ -54,6 +54,10 @@ export const makeSocket = ({ roomCode, username }) => {
       socket.closed = true;
     },
     async trigger(event, payload) {
+      if ((event === EVENTS.GAME_ACTION || event === EVENTS.GAME_DECISION) && payload && typeof payload === "object") {
+        const view = this.lastPayloadOf(EVENTS.GAME_UPDATE) ?? this.lastPayloadOf(EVENTS.GAME_INIT);
+        if (view) payload = { gameId: view.gameId, revision: view.revision, ...payload };
+      }
       const result = socket.handlers.get(event)?.(payload);
       // Gateway inbound paths resolve deck lookups asynchronously; flush the
       // microtask queue so the effects are observable right after the call.

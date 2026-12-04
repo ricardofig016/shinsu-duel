@@ -10,6 +10,10 @@
  * delivery works identically for every occupant of a seat.
  */
 
+import { randomUUID } from "node:crypto";
+import { isInputFault } from "../InputFault.js";
+import MatchPlayback from "../MatchPlayback.js";
+
 const REQUIRED_GAME_METHODS = ["processAction", "resolveDecision"];
 
 function assertNonEmptyString(value, label) {
@@ -69,6 +73,15 @@ export default class GameSession {
   #seats;
   #game = null;
   #revision = 0;
+  #gameId = randomUUID();
+  #playback;
+  #batch = null;
+  #fault = null;
+
+  get fault() { return this.#fault; }
+
+  get gameId() { return this.#gameId; }
+  get batch() { return this.#batch; }
   /** username → pending pre-game deck pick, cleared at game start */
   #deckPicks = new Map();
   /** whether the dev-room event firehose delivers to this session's seats */
@@ -223,6 +236,7 @@ export default class GameSession {
     }
 
     this.#game = game;
+    this.#playback = new MatchPlayback(game);
     this.#revision += 1;
     return game;
   }
@@ -278,7 +292,16 @@ export default class GameSession {
    */
   applyAction(action) {
     this.#requireStarted();
-    this.#game.processAction(action);
+    return this.#apply(() => this.#game.processAction(action));
+  }
+
+  #apply(execute) {
+    if (this.#fault) throw this.#fault;
+    try { this.#batch = this.#playback.capture(execute); }
+    catch (error) {
+      if (isInputFault(error)) this.#fault = error;
+      throw error;
+    }
     this.#revision += 1;
     return this.#revision;
   }
@@ -289,9 +312,7 @@ export default class GameSession {
    */
   applyDecision(decision) {
     this.#requireStarted();
-    this.#game.resolveDecision(decision);
-    this.#revision += 1;
-    return this.#revision;
+    return this.#apply(() => this.#game.resolveDecision(decision));
   }
 
   /**

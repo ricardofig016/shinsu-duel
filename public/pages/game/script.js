@@ -1,5 +1,8 @@
 import { redirectToLogin } from "/utils/auth-redirect.js";
 import { EVENTS, ERROR_CODES } from "/game/protocol.js";
+import { MatchPlayback } from "/game/matchPlayback.js";
+import { createMatchPresentation } from "./board/matchPresentation.js";
+import { clearDragged } from "./board/dragRecord.js";
 import { createGameStore } from "/game/store.js";
 import { STEP, roomCodeFromPath, followRoomStep } from "/game/steps.js";
 import { getGlossary } from "/utils/glossary.js";
@@ -60,8 +63,6 @@ const render = async (state, data, emitAction) => {
   renderShinsu(state);
   renderPassButton(state);
   renderFireCharge(state);
-  renderDecisionPrompt(store);
-  showGameOver(state.gameOver, store);
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -77,56 +78,48 @@ document.addEventListener("DOMContentLoaded", async () => {
   const socket = io("/game", {
     query: { roomCode },
   });
-  const emitAction = (action) => socket.emit(EVENTS.GAME_ACTION, action);
-  const emitDecision = (decision) => socket.emit(EVENTS.GAME_DECISION, decision);
+  const presentation = createMatchPresentation(showPeekReveal);
+  const playback = new MatchPlayback({
+    render: (state) => render(state, data, emitAction),
+    present: presentation,
+    requestBaseline: () => socket.emit(EVENTS.GAME_STATE_REQUEST),
+    onError: (error) => console.error("Match playback failed", error),
+    onReady: (ready) => {
+      document.body.classList.toggle("match-input-locked", !ready);
+      if (!ready) {
+        clearDragged();
+        document.querySelector("#position-chooser").classList.add("hidden");
+        document.querySelector("#decision-prompt").classList.add("hidden");
+      } else {
+        renderDecisionPrompt(store);
+      }
+    },
+    onCommit: (state) => {
+      if (state.gameOver) showGameOver(state.gameOver, store);
+    },
+  });
+  const emitAction = (action) => playback.submit((version) => socket.emit(EVENTS.GAME_ACTION, { ...action, ...version }));
+  const emitDecision = (decision) => playback.submit((version) => socket.emit(EVENTS.GAME_DECISION, { ...decision, ...version }));
 
-  // The room moves back to the deck step when a dev room restarts, so the
-  // board hands the browser over to whichever step the server names. The game
-  // ending is shown here, over the final board, rather than on the over step.
   followRoomStep(socket, roomCode, STEP.BOARD, { ignore: [EVENTS.GAME_INIT, EVENTS.GAME_OVER] });
   setupGameOverScreen(roomCode, store);
-
-  // Every snapshot is the whole board, so updates that arrive while a render is
-  // running collapse into it: rendering each one would paint the same board
-  // again, and a turn change delivers several in a row (its own action, then
-  // the opponent's or the bot's), which is what made the board flash.
-  let pendingState = null;
-  let rendering = false;
-  const scheduleRender = (payload) => {
-    pendingState = payload;
-    if (rendering) return;
-    rendering = true;
-    void (async () => {
-      while (pendingState) {
-        const next = pendingState;
-        pendingState = null;
-        try {
-          await render(next, data, emitAction);
-        } catch (error) {
-          console.error(`Game render failed: ${error.message}`);
-        }
-      }
-      rendering = false;
-    })();
-  };
-
-  socket.on(EVENTS.GAME_INIT, scheduleRender);
-  socket.on(EVENTS.GAME_UPDATE, scheduleRender);
+  socket.on(EVENTS.GAME_INIT, (state) => playback.baseline(state));
+  socket.on(EVENTS.GAME_UPDATE, (update) => playback.update(update));
   socket.on(EVENTS.GAME_ERROR, (payload) => {
-    // A connection rejected for identity means the session is gone, which the
-    // login page can fix; every other rejection is the player's to read.
     if (payload?.code === ERROR_CODES.UNAUTHENTICATED) {
       socket.disconnect();
       redirectToLogin();
       return;
     }
-    alert(payload?.message ?? "Something went wrong.");
+    if (payload?.code === ERROR_CODES.MATCH_FAULTED) playback.fault();
+    else if (payload?.code === ERROR_CODES.STALE_MOVE) playback.stale();
+    else if (!payload?.requestId) playback.reject();
+    if (!payload?.requestId && payload?.code !== ERROR_CODES.STALE_MOVE) alert(payload?.message ?? "Something went wrong.");
   });
-  socket.on(EVENTS.GAME_OVER, (payload) => showGameOver(payload, store));
-  socket.on(EVENTS.GAME_HAND_PEEK, (payload) => showPeekReveal(payload));
-  // after a transport reconnect the server treats the socket as new, so ask
-  // for the current state view
-  socket.on("connect", () => socket.emit(EVENTS.GAME_STATE_REQUEST));
-
+  socket.on(EVENTS.GAME_OVER, (payload) => {
+    if (!playback.hasTerminalUpdate) showGameOver(payload, store);
+  });
+  socket.on("connect", () => playback.connect());
+  socket.on("disconnect", () => playback.disconnect());
   await setupBoard({ glossary: data.glossary, store, emitAction, emitDecision });
 });

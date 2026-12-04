@@ -1,4 +1,5 @@
 import * as IdFactory from "../IdFactory.js";
+import { playbackUnit, recordMatchStep } from "../MatchPlayback.js";
 import { resolveEffect } from "../EffectResolver.js";
 import ModifierService from "./ModifierService.js";
 import EVT from "../EventCatalog.js";
@@ -46,7 +47,11 @@ export default class PassiveManager {
         const callback = (payload, context) => {
           if (!this._matches(trigger, unit, payload, gameState)) return;
           if (gameState._globalRuleRegistry?.hasRule(unit, "disable_passives", gameState)) return;
-          resolveEffect(trigger.effect, context, gameState, this._triggerExtra(trigger, unit, payload, sourceId, gameState));
+          const playbackCause = { kind: "passive", unit: playbackUnit(unit), index };
+          recordMatchStep(gameState, "passive.triggered", { owner: unit.owner, unit: playbackCause.unit, index });
+          resolveEffect(trigger.effect, context, gameState, {
+            ...this._triggerExtra(trigger, unit, payload, sourceId, gameState), playbackCause,
+          });
         };
         entries.push(this._bus.on(trigger.eventName, callback, { phase: "execute", priority: -100 }));
       }
@@ -280,7 +285,7 @@ export default class PassiveManager {
       // "Baang gives Burned 1" — only the passive owner's own skill play.
       if (payload?.owner !== unit.owner) return false;
     }
-    if (trigger.type === "deal_damage" && payload?.sourceId !== unit.id) return false;
+    if (trigger.type === "deal_damage" && (payload?.damageCause === "condition" || payload?.sourceId !== unit.id)) return false;
     if (trigger.type === "deal_damage" && !meetsDamageThreshold(trigger, payload)) return false;
     if (trigger.type === "equipment_ignited" && payload?.unitId !== unit.id) return false;
     if (trigger.type === "silenced") {

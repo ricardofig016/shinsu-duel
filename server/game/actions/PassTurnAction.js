@@ -1,3 +1,4 @@
+import { recordMatchStep } from "../MatchPlayback.js";
 import ActionHandler from "../ActionHandler.js";
 
 export default class PassTurnAction extends ActionHandler {
@@ -18,6 +19,7 @@ export default class PassTurnAction extends ActionHandler {
 
   execute(data, gameState) {
     const { username } = data;
+    recordMatchStep(gameState, "player.passed", { owner: username });
     gameState.endTurn(true);
   }
 }

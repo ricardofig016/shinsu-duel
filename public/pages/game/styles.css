@@ -503,3 +503,30 @@ hr {
 body.dragging .tooltip-frame {
   display: none !important;
 }
+
+#match-playback-controls {
+  position: fixed;
+  z-index: 4;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: flex;
+  gap: 0.35rem;
+}
+
+#match-cue {
+  position: fixed;
+  z-index: 5;
+  top: 43%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 0.45rem 0.8rem;
+  background: rgb(0 0 0 / 82%);
+  color: white;
+  text-align: center;
+  pointer-events: none;
+}
+
+.match-input-locked #you-container .pass-button-frame {
+  cursor: wait;
+}

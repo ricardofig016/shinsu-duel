@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import SeededRng from "../../game/utils/SeededRng.js";
-import { EVENTS } from "../../game/net/protocol.js";
+import { EVENTS, ERROR_CODES } from "../../game/net/protocol.js";
 import BotSeatController, { BOT_ACTION_DELAY_MS } from "../BotSeatController.js";
 import { moveKey } from "../turnOptions.js";
 
@@ -553,7 +553,7 @@ describe("BotSeatController", () => {
   test("ignores events that are not bot business", () => {
     const { bot, submitter, scheduler, registry } = controllerFor();
     registry.sessions.set("ROOM01", startedSession());
-    bot.send("game-hand-peek", { reveal: {} });
+    bot.send("unrelated-message", { reveal: {} });
     bot.send("game-deck-status", { seats: [] });
     bot.send("debug-event", { sequence: 1 });
     bot.send("game-waiting", {});
@@ -608,4 +608,27 @@ describe("BotSeatController", () => {
       expect(() => new BotSeatController({ ...valid(), onLog: 7 })).toThrow(TypeError);
     });
   });
+});
+
+test('the bot waits on stale refusals and stops after a match fault', async () => {
+  const submitter = { submitAction: jest.fn(), submitDecision: jest.fn() };
+  const tasks = [];
+  const registry = { get: () => ({ isStarted: true }) };
+  const playstyle = {
+    decideTurn: jest.fn(() => ({ type: 'pass-turn-action', data: {} })),
+    resolveRetry: jest.fn(() => ({ type: 'pass-turn-action', data: {} })),
+    resolveDecision: jest.fn(),
+  };
+  const bot = new BotSeatController({
+    roomCode: 'R', seatName: 'Bot', playstyle, rng: { next: () => 0 }, registry, submitter,
+    scheduler: (_delay, task) => tasks.push(task),
+  });
+  bot.send(EVENTS.GAME_UPDATE, { gameId: 'g', revision: 2, you: { passButton: { isEnabled: true } } });
+  tasks.shift()();
+  expect(submitter.submitAction.mock.calls[0][0].action).toMatchObject({ gameId: 'g', revision: 2 });
+  bot.send(EVENTS.GAME_ERROR, { code: ERROR_CODES.STALE_MOVE });
+  expect(tasks).toHaveLength(0);
+  bot.send(EVENTS.GAME_ERROR, { code: ERROR_CODES.MATCH_FAULTED });
+  bot.send(EVENTS.GAME_UPDATE, { gameId: 'g', revision: 3, you: { passButton: { isEnabled: true } } });
+  expect(tasks).toHaveLength(0);
 });

@@ -1,4 +1,4 @@
-import { EVENTS } from "../game/net/protocol.js";
+import { EVENTS, ERROR_CODES } from "../game/net/protocol.js";
 import { moveKey } from "./turnOptions.js";
 import { firstOpenAnswer } from "./playstyles/decisions.js";
 
@@ -179,6 +179,8 @@ export default class BotSeatController {
    * choice of the next move back to the playstyle, excluding that set.
    */
   #onGameError(payload) {
+    if (payload?.code === ERROR_CODES.MATCH_FAULTED) { this.stop(); return; }
+    if (payload?.code === ERROR_CODES.STALE_MOVE) return;
     this.#log("warn", "Bot move rejected", { seatName: this.#seatName, reason: payload?.message ?? "unknown" });
     if (this.#stopped || this.#inFlight) return;
     if (this.#lastMove) this.#attempted.add(moveKey(this.#lastMove));
@@ -270,13 +272,14 @@ export default class BotSeatController {
    * ends the snapshot's attempt rather than looping.
    */
   #submit(session, move, kind) {
+    const versioned = { ...move, gameId: this.#latestView.gameId, revision: this.#latestView.revision };
     this.#lastMove = move;
     this.#attempted.add(moveKey(move));
     try {
       if (kind === "decision") {
-        this.#submitter.submitDecision({ session, username: this.#seatName, connection: this, decision: move });
+        this.#submitter.submitDecision({ session, username: this.#seatName, connection: this, decision: versioned });
       } else {
-        this.#submitter.submitAction({ session, username: this.#seatName, connection: this, action: move });
+        this.#submitter.submitAction({ session, username: this.#seatName, connection: this, action: versioned });
       }
     } catch (error) {
       this.#log("error", "Bot submission failed", { seatName: this.#seatName, error: error?.message ?? String(error) });

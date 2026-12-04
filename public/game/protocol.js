@@ -21,7 +21,6 @@ export const EVENTS = Object.freeze({
   GAME_ERROR: "game-error",
   GAME_OVER: "game-over",
   GAME_WAITING: "game-waiting",
-  GAME_HAND_PEEK: "game-hand-peek",
   GAME_DECK_STATUS: "game-deck-status",
   GAME_DECK_REVEAL: "game-deck-reveal",
   GAME_DEBUG_RESULT: "debug-result",
@@ -33,5 +32,7 @@ export const EVENTS = Object.freeze({
  * branches on these instead of on message text.
  */
 export const ERROR_CODES = Object.freeze({
+  MATCH_FAULTED: "match-faulted",
+  STALE_MOVE: "stale-move",
   UNAUTHENTICATED: "unauthenticated",
 });

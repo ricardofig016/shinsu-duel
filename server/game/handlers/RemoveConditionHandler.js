@@ -115,7 +115,7 @@ export default class RemoveConditionHandler extends BaseHandler {
     }
 
     modStack.removeWhere(
-      (m) => m.targetId === targetId && m.type === "condition" && keySet.has(m.key)
+      (m) => m.targetId === targetId && m.type === "condition" && keySet.has(m.key), "cleansed"
     );
 
     if (removed.length > 0) {

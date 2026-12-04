@@ -31,7 +31,7 @@ export default class PlaySkillAction extends ActionHandler {
     const player = gameState.playerStates[data.username];
     const card = ZoneService.removeFromHand(player, data.handId);
     const cost = ModifierService.getEffectiveCost(card, data.username, gameState);
-    ShinsuService.spend(player, cost);
+    ShinsuService.spend(player, cost, gameState.eventBus);
     gameState.recordCardPlayed(data.username);
 
     const effectContext = {

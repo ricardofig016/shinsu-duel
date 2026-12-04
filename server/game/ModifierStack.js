@@ -195,13 +195,13 @@ export default class ModifierStack {
   /**
    * Remove modifiers matching a filter.
    */
-  removeWhere(predicate) {
+  removeWhere(predicate, reason = "revoked") {
     const toRemove = [];
     for (const mod of this._byId.values()) {
       if (predicate(mod)) toRemove.push(mod);
     }
     for (const mod of toRemove) {
-      this._removeOne(mod);
+      this._removeOne(mod, reason);
     }
   }
 
@@ -569,7 +569,7 @@ export default class ModifierStack {
   // -----------------------------------------------------------------------
 
   /** @private */
-  _removeOne(mod) {
+  _removeOne(mod, reason = "revoked") {
     // Remove from byId
     this._byId.delete(mod.id);
 
@@ -591,6 +591,7 @@ export default class ModifierStack {
 
     // Emit revocation event
     this._bus.emit(EVT.MODIFIER_REVOKED(mod.type), {
+      reason,
       modifier: mod,
       targetId: mod.targetId,
       key: mod.key,

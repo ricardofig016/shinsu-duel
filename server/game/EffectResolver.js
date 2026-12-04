@@ -46,6 +46,7 @@ import TargetResolver from "./TargetResolver.js";
 import PredicateEvaluator from "./services/PredicateEvaluator.js";
 import shuffle from "./utils/shuffle.js";
 import { toCardTargetView } from "./utils/cardData.js";
+import { withPlaybackCause } from "./MatchPlayback.js";
 
 // Singleton handler registry — populated at module load
 let _registry = null;
@@ -378,6 +379,10 @@ function resolveConditional(effect, context, gameState, extra) {
  * @returns {*} Handler's return value
  */
 export function resolveEffect(effect, context, gameState, extra = {}) {
+  return withPlaybackCause(gameState, extra.playbackCause, () => resolveEffectBody(effect, context, gameState, extra));
+}
+
+function resolveEffectBody(effect, context, gameState, extra) {
   if (!effect || typeof effect !== "object") {
     throw new Error("EffectResolver: effect must be a DSL object");
   }

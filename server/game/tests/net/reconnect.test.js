@@ -120,7 +120,7 @@ describe("both players leave and rejoin", () => {
     expect(aliceView.round).toBe(2);
     expect(aliceView.currentTurn).toBe("Alice");
     expect(aliceView).toEqual(
-      buildStateView({ game: session.game, revision: session.revision, username: "Alice" })
+      { ...buildStateView({ game: session.game, revision: session.revision, username: "Alice" }), gameId: session.gameId }
     );
     expect(bobView.you.username).toBe("Bob");
     expect(session.game).toBe(game);
@@ -196,7 +196,7 @@ describe("game-state-request over the wire", () => {
 
     const view = await alice.next(EVENTS.GAME_INIT);
     expect(view).toEqual(
-      buildStateView({ game: session.game, revision: session.revision, username: "Alice" })
+      { ...buildStateView({ game: session.game, revision: session.revision, username: "Alice" }), gameId: session.gameId }
     );
   });
 

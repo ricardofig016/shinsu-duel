@@ -32,41 +32,26 @@ export default class LifecycleEngine {
    * @param {string} positionCode
    * @returns {{ unit: Unit, overflowDestroyed: boolean }}
    */
-  static deployUnit(gameState, username, handIndex, positionCode, options = {}) {
+  static validateDeploy(gameState, username, handIndex, positionCode) {
     const player = gameState.playerStates[username];
     if (!player) throw new Error(`Player "${username}" not found`);
-
-    // Validate it's player's turn
     if (gameState.currentTurn !== username) throw new Error("It's not your turn.");
-
-    // Read first: service callers must never lose a card because a later
-    // lifecycle validation fails.
     const card = player.hand?.[handIndex];
     if (!card || card.type !== "unit") throw new Error("Card is not a unit or not in hand.");
-
-    // Resolve the field line and validate the position code against the card's
-    // kind. Standard units must occupy a printed position; special kinds carry
-    // no position (their line is authored or implied by kind).
     const line = LifecycleEngine._lineForCard(gameState, card, positionCode);
     if (card.kind === "standard" && !(positionCode in card.positions)) {
       throw new Error(`Card "${card.name}" cannot be placed in position "${positionCode}".`);
     }
-
-    // Compression is a reduction on this card instance. It remains attached to this card until it is played.
     const cost = ModifierService.getEffectiveCost(card, username, gameState);
-
-    // Check shinsu
-    if (!ShinsuService.canAfford(player, cost)) {
-      throw new Error("Not enough shinsu to deploy this unit.");
-    }
-
-    // Same-name check: can't have another unit with same name on your board
-    const existingSame = player.field?.frontline
-      ?.concat(player.field?.backline || [])
-      .find((u) => u.card?.name === card.name);
-    if (existingSame) {
+    if (!ShinsuService.canAfford(player, cost)) throw new Error("Not enough shinsu to deploy this unit.");
+    if ([...player.field.frontline, ...player.field.backline].some((unit) => unit.card?.name === card.name)) {
       throw new Error(`You already have "${card.name}" deployed.`);
     }
+    return { player, card, line, cost };
+  }
+
+  static deployUnit(gameState, username, handIndex, positionCode, options = {}) {
+    const { player, card, line, cost } = LifecycleEngine.validateDeploy(gameState, username, handIndex, positionCode);
 
     // Landmark replacement: at most one landmark per player.
     if (card.kind === "landmark") {
@@ -111,7 +96,7 @@ export default class LifecycleEngine {
             // discarded as the deployment's destroyed unit, but is never put
             // on the field, preserving the five-unit invariant.
             ZoneService.removeFromHand(player, handIndex);
-            ShinsuService.spend(player, cost);
+            ShinsuService.spend(player, cost, gameState.eventBus);
             ZoneService.discard(player, card);
             return;
           }
@@ -132,9 +117,9 @@ export default class LifecycleEngine {
 
     // Mutate only after every synchronous validation above has succeeded.
     ZoneService.removeFromHand(player, handIndex);
-    ShinsuService.spend(player, cost);
+    ShinsuService.spend(player, cost, gameState.eventBus);
 
-    const unit = LifecycleEngine._placeOnField(gameState, card, username, positionCode, cost);
+    const unit = LifecycleEngine._placeOnField(gameState, card, username, positionCode, cost, "deploy");
 
     return { unit, overflowDestroyed: false, pending: false };
   }
@@ -158,7 +143,7 @@ export default class LifecycleEngine {
    * puts a fully-wired unit onto a field line — shared by deployment and
    * summoning. Line capacity must be guaranteed by the caller.
    */
-  static _placeOnField(gameState, card, owner, positionCode, cost) {
+  static _placeOnField(gameState, card, owner, positionCode, cost, entry) {
     const line = LifecycleEngine._lineForCard(gameState, card, positionCode);
     const placedPositionCode = card.kind === "standard" ? positionCode : null;
     // Field placement is the single ownership boundary for deployed and
@@ -244,6 +229,7 @@ export default class LifecycleEngine {
       unit,
       positionCode,
       cost,
+      entry,
     });
 
     gameState.eventBus.emit(EVT.UNIT_SUMMONED, {
@@ -313,7 +299,7 @@ export default class LifecycleEngine {
       return { unit: null, fizzled: true, pending: false };
     }
 
-    const unit = LifecycleEngine._placeOnField(gameState, card, owner, positionCode, 0);
+    const unit = LifecycleEngine._placeOnField(gameState, card, owner, positionCode, 0, "summon");
     return { unit, overflowDestroyed: false, pending: false };
   }
 
@@ -368,7 +354,7 @@ export default class LifecycleEngine {
    * clean up ModifierStack, detach equipment.
    * Idempotent — calling destroy on an already-destroyed unit is a no-op.
    */
-  static destroyUnit(gameState, unit) {
+  static destroyUnit(gameState, unit, reason = "destroyed") {
     if (!unit) return;
 
     // Idempotency guard: if the unit is already not on the field, skip.
@@ -420,6 +406,7 @@ export default class LifecycleEngine {
       unitId: unit.id,
       unit,
       owner: unit.owner,
+      reason,
     });
   }
 
@@ -487,7 +474,7 @@ export default class LifecycleEngine {
     // coherent. The fallback keeps this independently testable with a minimal
     // state stub.
     if (gameState.playerStates && gameState.eventBus) {
-      LifecycleEngine.destroyUnit(gameState, unit);
+      LifecycleEngine.destroyUnit(gameState, unit, "died");
     } else {
       emit(EVT.UNIT_DESTROYED, { unitId: unit.id, owner: unit.owner || sourceOwner });
     }
@@ -714,7 +701,7 @@ export default class LifecycleEngine {
    * Living Ignition Weapons retain distinct equipment definitions; all other
    * units replace their existing attachment.
    */
-  static attachEquipment(gameState, username, handIndex, targetUnit) {
+  static validateEquipment(gameState, username, handIndex, targetUnit) {
     const player = gameState.playerStates[username];
     if (!player) throw new Error(`Player "${username}" not found`);
 
@@ -740,18 +727,24 @@ export default class LifecycleEngine {
       "attribute",
       "living-ignition-weapon"
     ) || (targetUnit.card?.attributes || []).includes("living-ignition-weapon");
-    const attachments = LifecycleEngine._getEquipment(targetUnit);
+    const attachments = targetUnit.equipmentAttachments ?? [];
 
     if (isLivingIgnitionWeapon && attachments.some((attached) => attached.cardId === card.cardId)) {
       throw new Error("A Living Ignition Weapon can only equip unique equipment cards.");
     }
+    return { player, card, cost, attachments, isLivingIgnitionWeapon };
+  }
+
+  static attachEquipment(gameState, username, handIndex, targetUnit) {
+    const { player, card, cost, attachments, isLivingIgnitionWeapon } =
+      LifecycleEngine.validateEquipment(gameState, username, handIndex, targetUnit);
     if (attachments.length > 0 && !isLivingIgnitionWeapon) {
       // Normal units replace their existing equipment.
       LifecycleEngine.detachEquipment(gameState, targetUnit, attachments[0]);
     }
 
     ZoneService.removeFromHand(player, handIndex);
-    ShinsuService.spend(player, cost);
+    ShinsuService.spend(player, cost, gameState.eventBus);
     const updatedAttachments = LifecycleEngine._getEquipment(targetUnit);
     updatedAttachments.push(card);
     LifecycleEngine._syncEquipment(targetUnit, updatedAttachments);
@@ -928,7 +921,7 @@ export default class LifecycleEngine {
       gameState.registerEquipmentTriggeredEffect(
         equipment.id,
         EVT.DAMAGE_APPLIED,
-        (payload) => payload.sourceId === unit.id && meetsDamageThreshold(trigger, payload),
+        (payload) => payload.damageCause !== "condition" && payload.sourceId === unit.id && meetsDamageThreshold(trigger, payload),
         (payload) => resolveEffect(effect, context, gameState, { ...extra, targetId: payload.targetId })
       );
       return;

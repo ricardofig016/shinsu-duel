@@ -22,6 +22,7 @@ import {
  */
 export default class DevConsoleGateway {
   #broadcastState;
+  #answerInputError;
   #answerGameOver;
   #restartSession;
 
@@ -31,10 +32,11 @@ export default class DevConsoleGateway {
    * @param {(session: object, connection: object) => void} callbacks.answerGameOver answer one connection with the ended game's result
    * @param {(session: object, connection: object) => void} callbacks.restartSession replace a dev room's session
    */
-  constructor({ broadcastState, answerGameOver, restartSession }) {
+  constructor({ broadcastState, answerGameOver, restartSession, answerInputError = (_session, connection, error) => connection.send(EVENTS.GAME_ERROR, buildError(error.message)) }) {
     for (const [name, callback] of Object.entries({ broadcastState, answerGameOver, restartSession })) {
       if (typeof callback !== "function") throw new TypeError(`DevConsoleGateway needs a ${name} callback.`);
     }
+    this.#answerInputError = answerInputError;
     this.#broadcastState = broadcastState;
     this.#answerGameOver = answerGameOver;
     this.#restartSession = restartSession;
@@ -62,6 +64,7 @@ export default class DevConsoleGateway {
     }
 
     const game = session.game;
+    if (session.fault) { this.#answerInputError(session, connection, session.fault); return; }
     if (game.gameOver) {
       this.#answerGameOver(session, connection);
       return;
@@ -79,7 +82,7 @@ export default class DevConsoleGateway {
     try {
       session.applyAction(action);
     } catch (error) {
-      connection.send(EVENTS.GAME_ERROR, buildError(error.message));
+      this.#answerInputError(session, connection, error);
       return;
     }
 

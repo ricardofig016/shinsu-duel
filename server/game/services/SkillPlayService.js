@@ -1,5 +1,6 @@
 import { resolveEffects } from "../EffectResolver.js";
 import Card from "../Card.js";
+import { playbackCard } from "../MatchPlayback.js";
 import EVT from "../EventCatalog.js";
 
 /**
@@ -48,6 +49,7 @@ export default class SkillPlayService {
     const pendingBefore = gameState.pendingDecision;
     const results = resolveEffects(effects ?? card.effects, context, gameState, {
       ...extra,
+      playbackCause: { kind: "skill", owner, card: playbackCard(card) },
       onUnitTargetResolved: (targetId) => targetIds.add(targetId),
     });
 

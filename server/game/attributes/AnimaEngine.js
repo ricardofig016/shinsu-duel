@@ -34,7 +34,7 @@ export default class AnimaEngine {
 
     const hasAnima = this._hasAnimaOnField(owner, gameState);
     if (!hasAnima) {
-      CombatSlotService.revokeShinheuhSlot(player);
+      CombatSlotService.revokeShinheuhSlot(player, this._bus);
       return;
     }
 

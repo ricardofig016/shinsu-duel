@@ -4,6 +4,7 @@ import ShinsuService from "../services/ShinsuService.js";
 import CombatSlotService from "../services/CombatSlotService.js";
 import KeywordResolver from "../services/KeywordResolver.js";
 import EVT from "../EventCatalog.js";
+import { playbackUnit, recordMatchStep } from "../MatchPlayback.js";
 import { resolveEffect } from "../EffectResolver.js";
 
 /**
@@ -102,21 +103,23 @@ export default class UseAbilityAction extends ActionHandler {
     const isFree = keywords.has("free");
     const isQuick = keywords.has("quick");
 
+    const playbackCause = { kind: "ability", unit: playbackUnit(unit), abilityCode };
+    recordMatchStep(gameState, "ability.started", { owner: username, unit: playbackCause.unit, ...(String(abilityCode).startsWith("granted:") ? {} : { abilityCode }) });
     gameState.markAbilityUsed(unitId);
 
     const isShinheuh = unit.card.kind === "shinheuh";
     // Mirrors validate: a Free ability spends no combat slot of either shape.
     if (!isFree) {
       if (isShinheuh) {
-        CombatSlotService.consumeShinheuhSlot(playerState);
+        CombatSlotService.consumeShinheuhSlot(playerState, gameState.eventBus);
       } else {
-        CombatSlotService.consume(playerState, unit.placedPositionCode);
+        CombatSlotService.consume(playerState, unit.placedPositionCode, gameState.eventBus);
       }
     }
 
     const baseCost = ability.type === "spend_shinsu" ? ability.amount : 0;
     const heavy = gameState.modifierStack.getEffective(unit.id, "condition", "heavy");
-    if (heavy > 0) ShinsuService.spend(playerState, heavy);
+    if (heavy > 0) ShinsuService.spend(playerState, heavy, gameState.eventBus);
     const poison = gameState.modifierStack.getEffective(unit.id, "condition", "poisoned");
     const context = { emitChild: (eventName, payload) => gameState.eventBus.emit(eventName, payload) };
 
@@ -127,6 +130,7 @@ export default class UseAbilityAction extends ActionHandler {
       sourceOwner: username,
       targetOwner: gameState.usernames.find((candidate) => candidate !== username),
       applyAbilityAugments: true,
+      playbackCause,
     };
 
     // `modify_repeat`: the ability's effect resolves `repeat` times total,
@@ -156,11 +160,15 @@ export default class UseAbilityAction extends ActionHandler {
       gameState.eventBus.emit(EVT.UNIT_ABILITY_USED, { username, unitId, abilityCode, quick: isQuick, free: isFree });
       if (poison > 0 && unit.isAlive()) {
         const poisonContext = { emitChild: (eventName, payload) => gameState.eventBus.emit(eventName, payload) };
+        const cause = { kind: "condition", key: "poisoned", unit: playbackUnit(unit) };
+        recordMatchStep(gameState, "condition.ticked", { unit: cause.unit, key: cause.key });
         resolveEffect({ type: "deal_damage", amount: poison, targetId: unit.id, raw: "Poisoned" }, poisonContext, gameState, {
           sourceId: unit.id,
           sourceUnit: unit,
           sourceOwner: username,
           targetOwner: username,
+          damageCause: "condition",
+          playbackCause: cause,
         });
       }
       if (!isQuick) gameState.endTurn();

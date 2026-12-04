@@ -746,14 +746,14 @@ describe("game over", () => {
     return harness;
   };
 
-  test("the ending action broadcasts the result, then the final state, to both seats", async () => {
+  test("the ending action broadcasts the final state, then the result, to both seats", async () => {
     const { alice, bob } = await endGame(await makeStartedHarness());
 
     for (const socket of [alice, bob]) {
       expect(socket.lastPayloadOf(EVENTS.GAME_OVER)).toEqual({ ...RESULT, playAgain: false });
-      expect(socket.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual(RESULT);
+      expect(socket.lastPayloadOf(EVENTS.GAME_UPDATE).gameOver).toEqual({ ...RESULT, playAgain: false });
       const events = socket.emitted.map((entry) => entry.event);
-      expect(events.lastIndexOf(EVENTS.GAME_OVER)).toBeLessThan(events.lastIndexOf(EVENTS.GAME_UPDATE));
+      expect(events.lastIndexOf(EVENTS.GAME_UPDATE)).toBeLessThan(events.lastIndexOf(EVENTS.GAME_OVER));
     }
   });
 

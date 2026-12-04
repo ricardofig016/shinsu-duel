@@ -45,6 +45,8 @@ const EVT = {
   CARD_RECLAIMED: "card:reclaimed",
   CARD_CREATED:   "card:created",
   SHINSU_CHARGED: "shinsu:charged",
+  SHINSU_RESET: "shinsu:reset",
+  COMBAT_SLOT_CHANGED: "combat-slot:changed",
   SHINSU_SPENT:   "shinsu:spent",
   SHINSU_CHANGED: "state:shinsu:changed",
   TRAIT_GRANTED:  "state:trait:granted",
@@ -79,6 +81,7 @@ const EVT = {
   // Decision protocol
   DECISION_PENDING:  "pending-decision",
   DECISION_RESOLVED: "decision:resolved",
+  DECISION_CANCELLED: "decision:cancelled",
 
   // Position switching
   UNIT_POSITION_SWITCHED: "unit:position:switched",

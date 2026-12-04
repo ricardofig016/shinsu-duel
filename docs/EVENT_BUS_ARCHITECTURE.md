@@ -167,7 +167,7 @@ The `maxDepth` parameter (default 50) prevents infinite event loops. If a handle
 - `unit:destroy:intent` — cancellable pre-destroy hook
 - `unit:death:intent` — cancellable death hook before `unit:killed`
 - `unit:undying:saved` — Undying prevented a lethal damage result
-- `unit:destroyed` — unit leaves battlefield (ModifierStack auto-cleans)
+- `unit:destroyed` — unit leaves battlefield with a removal `reason` (ModifierStack auto-cleans)
 - `unit:evolving` — non-cancellable announcement that an evolution is starting, emitted before the transformation mutates anything (never for `transform`-effect reverts)
 - `unit:evolved` — unit transformed (evolution)
 - `unit:killed` — unit died through the lethal pipeline (lethal damage or a direct kill)
@@ -204,7 +204,7 @@ Ordering guarantee: `unit:deployed` always precedes `unit:summoned`.
 ### Damage & Healing
 
 - `unit:damage:intent` — before damage resolution
-- `unit:damage:applied` — after damage applied
+- `unit:damage:applied` — after damage applied; `damageCause: "condition"` marks a condition tick, which never counts as the source unit dealing damage
 - `unit:barrier:absorbed` — Barrier negated damage
 - `unit:heal:applied` — healing applied
 
@@ -229,7 +229,8 @@ Emitted by the `ModifierStack` — see `MODIFIER_STACK_ARCHITECTURE.md`.
 
 ### State Changes
 
-- `state:shinsu:changed` — shinsu pool changed
+- `shinsu:spent`, `shinsu:reset`, `state:shinsu:changed` — shinsu spending, round refill, and spend-shinsu effects
+- `combat-slot:changed` — a position or Shinheuh slot was spent or reset
 - `shinsu:charged` / `shinsu:compressed` — resource gains/reductions
 - `state:lighthouse:changed` — lighthouse count changed
 - `game:lighthouses:depleted` — player's lighthouses reached 0 (triggers loss)
@@ -250,6 +251,7 @@ Emitted by the `ModifierStack` — see `MODIFIER_STACK_ARCHITECTURE.md`.
 - `skill:target:resolved` — a skill's effects resolved on a target unit
 - `pending-decision` — a player choice is requested
 - `decision:resolved` — a player choice was resolved
+- `decision:cancelled` — a pending choice was dropped because its source left play
 
 ### Attributes
 

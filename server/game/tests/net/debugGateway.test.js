@@ -380,7 +380,7 @@ describe("debug firehose and restart", () => {
     expect(restarted.isStarted).toBe(true);
     expect(restarted.revision).toBe(1);
     expect(alice.lastPayloadOf(EVENTS.GAME_INIT)).toEqual(
-      buildStateView({ game: restarted.game, revision: 1, username: "Alice" })
+      { ...buildStateView({ game: restarted.game, revision: 1, username: "Alice" }), gameId: restarted.gameId }
     );
 
     await alice.trigger(EVENTS.GAME_DEBUG_ACTION, command("debug-force-turn-action"));

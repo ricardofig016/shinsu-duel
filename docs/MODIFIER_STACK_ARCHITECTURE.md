@@ -13,7 +13,7 @@ The `ModifierStack` is the **sole authority for mutable state** on units. Traits
 | Every state change is a `Modifier`            | `stack.apply(spec)`                              |
 | Equipment unequip removes only its modifiers  | `stack.removeBySource("Equip#17")`               |
 | Silence disables traits without deleting them | `stack.disableByTarget(id, "trait")`             |
-| Cleanse removes conditions only               | `stack.removeWhere(m => m.type === "condition")` |
+| Cleanse removes conditions only               | `stack.removeWhere(m => m.type === "condition", "cleansed")` |
 | Unit death cleans up all modifiers on it      | Auto-hook on `unit:destroyed`                    |
 
 ---
@@ -100,7 +100,7 @@ const mod = stack.apply({
 ```js
 stack.removeBySource("Equip#17"); // unequip — removes all modifiers from that source
 stack.removeByTarget("Unit#8"); // unit destroyed — removes all on that target
-stack.removeWhere((m) => m.type === "condition"); // cleanse — removes conditions only
+stack.removeWhere((m) => m.type === "condition", "cleansed"); // cleanse — removes conditions only
 ```
 
 **⚠️ `removeBySource` and `removeByTarget` copy the array before iterating** because `_removeOne` mutates the source array. If you add a new bulk-removal method, follow the same pattern: `[...arr]` or collect IDs first.
@@ -185,7 +185,7 @@ Without source tracking, step 3 would need to know whether the trait was "silenc
 | Event                     | When                       |
 | ------------------------- | -------------------------- |
 | `modifier:<type>:granted` | `apply()` called           |
-| `modifier:<type>:revoked` | `_removeOne()` called      |
+| `modifier:<type>:revoked` | `_removeOne()` called; payload includes `reason` |
 | `modifier:disabled`       | `disableByTarget()` called |
 | `modifier:enabled`        | `enableByTarget()` called  |
 
@@ -235,7 +235,7 @@ Modifier state is surfaced through `GameState._createSnapshot()`, which includes
 ### Auto-Cleanup Integration
 
 - `unit:destroyed` — `removeByTarget`
-- `round:ended` — `removeWhere(m => m.type === "condition")`, wired in the GameState constructor
+- `round:ended` — `removeWhere(m => m.type === "condition", "round-end")`, wired in the GameState constructor
 - Barrier tracking resets on `round:started`
 
 ---

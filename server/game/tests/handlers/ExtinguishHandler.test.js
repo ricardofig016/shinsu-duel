@@ -64,7 +64,7 @@ describe("ExtinguishHandler", () => {
     expect(listener.mock.calls[0][0].newAmount).toBe(18);
   });
 
-  test("emits game:lighthouses:depleted when lighthouses reach 0", () => {
+  test("leaves lighthouse depletion to the lighthouse service", () => {
     const listener = jest.fn();
     bus.on(EVT.GAME_LIGHTHOUSES_DEPLETED, listener, { phase: "post" });
 
@@ -74,9 +74,8 @@ describe("ExtinguishHandler", () => {
 
     bus.emit("Test");
 
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener.mock.calls[0][0].owner).toBe("Bob");
-    expect(listener.mock.calls[0][0].opponent).toBe("Alice");
+    expect(listener).not.toHaveBeenCalled();
+    expect(gameState.playerStates.Bob.lighthouses.amount).toBe(0);
   });
 
   test("does NOT emit depleted when lighthouses stay above 0", () => {

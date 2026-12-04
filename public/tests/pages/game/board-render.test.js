@@ -187,18 +187,6 @@ describe("board rendering", () => {
     expect(body).toContain("dropUnwanted(");
   });
 
-  test("a snapshot arriving mid-render replaces the pending one", () => {
-    const source = read("script.js");
-    const schedule = source.slice(
-      source.indexOf("let pendingState = null"),
-      source.indexOf("socket.on(EVENTS.GAME_INIT, scheduleRender)")
-    );
-
-    expect(schedule).toContain("pendingState = payload");
-    expect(schedule).toMatch(/if \(rendering\) return;/);
-    expect(schedule).toMatch(/while \(pendingState\)/);
-  });
-
   test("the deck stack costs no component mount", () => {
     expect(rendererBody("renderDecks")).not.toContain("loadComponent(");
   });

@@ -26,7 +26,6 @@ export const EVENTS = {
   GAME_ERROR: "game-error",
   GAME_OVER: "game-over",
   GAME_WAITING: "game-waiting",
-  GAME_HAND_PEEK: "game-hand-peek",
   GAME_DECK_STATUS: "game-deck-status",
   GAME_DECK_REVEAL: "game-deck-reveal",
   GAME_DEBUG_RESULT: "debug-result",
@@ -48,6 +47,8 @@ export const TRANSPORT_EVENTS = Object.freeze({
  * nothing to branch on; an identity failure is the case that needs one.
  */
 export const ERROR_CODES = Object.freeze({
+  MATCH_FAULTED: "match-faulted",
+  STALE_MOVE: "stale-move",
   UNAUTHENTICATED: "unauthenticated",
 });
 
@@ -133,24 +134,6 @@ export function buildGameOverResult(gameOver, { playAgain } = {}) {
  */
 export function buildWaitingPayload() {
   return { message: WAITING_MESSAGE };
-}
-
-/**
- * Build the targeted payload for a hand-peek reveal. `peek` is the
- * `hand:peeked` event payload `{ owner, observer, cards }`; the message goes
- * to the observer's connections only.
- */
-export function buildHandPeek(peek) {
-  if (!peek || typeof peek !== "object") {
-    throw new TypeError("peek must be an object with owner, observer, and cards.");
-  }
-  assertNonEmptyString(peek.owner, "peek.owner");
-  assertNonEmptyString(peek.observer, "peek.observer");
-  if (!Array.isArray(peek.cards)) {
-    throw new TypeError("peek.cards must be an array of card views.");
-  }
-
-  return { owner: peek.owner, observer: peek.observer, cards: peek.cards.map((card) => ({ ...card })) };
 }
 
 /**

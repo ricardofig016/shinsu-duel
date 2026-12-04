@@ -59,7 +59,7 @@ export default class SwitchPositionAction extends ActionHandler {
     // Read the departure position before the switch moves the unit, and spend
     // through the slot service, the only writer of a combat slot. `validate`
     // refuses a spent departure, so a false here is a broken invariant.
-    if (!CombatSlotService.consume(player, unit.placedPositionCode)) {
+    if (!CombatSlotService.consume(player, unit.placedPositionCode, gameState.eventBus)) {
       throw departureSlotSpent(unit.placedPositionCode);
     }
 

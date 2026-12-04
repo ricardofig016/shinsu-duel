@@ -54,19 +54,19 @@ export default class HwayeomsaEngine {
    * Execute the core Hwayeomsa ability: Spend 1, Free: gain Fire Charge,
    * create Fire Core in hand.
    */
+  chargeRefusal(username, gameState) {
+    if (!this._hasHwayeomsaOnField(username, gameState)) return "No Hwayeomsa on field";
+    if (gameState.getTotalShinsu(username) < 1) return "Not enough shinsu";
+    return null;
+  }
+
   generateFireCharge(username, gameState) {
     const player = gameState.playerStates[username];
     if (!player) throw new Error(`Player "${username}" not found`);
 
-    // Check if a Hwayeomsa unit is on the field
-    const hasHwayeomsa = this._hasHwayeomsaOnField(username, gameState);
-    if (!hasHwayeomsa) return { success: false, reason: "No Hwayeomsa on field" };
-
-    // Spend 1 shinsu
-    if (gameState.getTotalShinsu(username) < 1) {
-      return { success: false, reason: "Not enough shinsu" };
-    }
-    ShinsuService.spend(player, 1);
+    const reason = this.chargeRefusal(username, gameState);
+    if (reason) return { success: false, reason };
+    ShinsuService.spend(player, 1, gameState.eventBus);
 
     // Gain fire charge
     gameState._modifyFireCharges(username, 1);

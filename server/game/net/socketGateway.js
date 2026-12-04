@@ -1,4 +1,3 @@
-import EventBridge from "./eventBridge.js";
 import EventFirehose from "./eventFirehose.js";
 import BotSeats from "./BotSeats.js";
 import SeatPresence, { DEFAULT_PRESENCE_GRACE_MS } from "./SeatPresence.js";
@@ -133,6 +132,7 @@ export default class SocketGateway {
     this.#presence = presence;
     this.#devConsole = new DevConsoleGateway({
       broadcastState: (session, game) => this.#broadcastState(session, game),
+      answerInputError: (session, connection, error) => this.#answerInputError(session, connection, error),
       answerGameOver: (session, connection) => this.#answerGameOver(session, connection),
       restartSession: (session, connection) => this.#restartSession(session, connection),
     });
@@ -328,10 +328,13 @@ export default class SocketGateway {
     }
 
     const game = session.game;
+    if (session.fault) { this.#answerFault(connection); return; }
     if (game.gameOver) {
       this.#answerGameOver(session, connection);
       return;
     }
+
+    if (!this.#acceptVersion(session, username, connection, action)) return;
 
     // Identity is authoritative: the connection's player, never the payload's.
     action.data.username = username;
@@ -340,7 +343,7 @@ export default class SocketGateway {
     try {
       session.applyAction(action);
     } catch (error) {
-      connection.send(EVENTS.GAME_ERROR, buildError(error.message));
+      this.#answerInputError(session, connection, error);
       return;
     }
 
@@ -364,15 +367,17 @@ export default class SocketGateway {
     }
 
     const game = session.game;
+    if (session.fault) { this.#answerFault(connection); return; }
     if (game.gameOver) {
       this.#answerGameOver(session, connection);
       return;
     }
 
+    if (!this.#acceptVersion(session, username, connection, decision)) return;
     try {
       session.applyDecision({ decisionId: decision.decisionId, choices: decision.choices, username });
     } catch (error) {
-      connection.send(EVENTS.GAME_ERROR, buildError(error.message));
+      this.#answerInputError(session, connection, error);
       return;
     }
 
@@ -453,6 +458,35 @@ export default class SocketGateway {
     });
   }
 
+  #answerFault(connection) {
+    connection.send(EVENTS.GAME_ERROR, buildError("This match stopped because of an internal error.", ERROR_CODES.MATCH_FAULTED));
+  }
+
+  #answerInputError(session, connection, error) {
+    if (!session.fault) {
+      connection.send(EVENTS.GAME_ERROR, buildError(error.message));
+      return;
+    }
+    this.#log("error", "Match resolution failed", { roomCode: session.roomCode, error: error.stack });
+    for (const { connection: attached } of session.connections()) this.#answerFault(attached);
+  }
+
+  #acceptVersion(session, username, connection, move) {
+    if (move.gameId === session.gameId && move.revision === session.revision) return true;
+    connection.send(EVENTS.GAME_ERROR, buildError("The board changed. Try again on the current board.", ERROR_CODES.STALE_MOVE));
+    this.#sendStateView(session, username, connection);
+    return false;
+  }
+
+  #stateView(session, username) {
+    const game = session.game;
+    return {
+      ...buildStateView({ game, revision: session.revision, username }),
+      gameId: session.gameId,
+      ...(game.gameOver ? { gameOver: this.#gameOverPayload(session) } : {}),
+    };
+  }
+
   #sendStateView(session, username, connection) {
     if (!session) {
       connection.send(EVENTS.GAME_WAITING, buildWaitingPayload());
@@ -463,8 +497,9 @@ export default class SocketGateway {
       return;
     }
 
+    if (session.fault) { this.#answerFault(connection); return; }
     const game = session.game;
-    connection.send(EVENTS.GAME_INIT, buildStateView({ game, revision: session.revision, username }));
+    connection.send(EVENTS.GAME_INIT, this.#stateView(session, username));
     if (game.gameOver) this.#answerGameOver(session, connection);
   }
 
@@ -576,10 +611,15 @@ export default class SocketGateway {
   }
 
   #broadcastState(session, game) {
-    if (game.gameOver) session.broadcast(EVENTS.GAME_OVER, () => this.#gameOverPayload(session));
-    session.broadcast(EVENTS.GAME_UPDATE, (username) =>
-      buildStateView({ game, revision: session.revision, username })
-    );
+    const batch = session.batch;
+    if (batch?.degraded) this.#log("warn", "Match playback capture degraded", { roomCode: session.roomCode, revision: session.revision, error: batch.error?.message });
+    const result = game.gameOver ? this.#gameOverPayload(session) : null;
+    session.broadcast(EVENTS.GAME_UPDATE, (username) => ({
+      ...this.#stateView(session, username),
+      fromRevision: session.revision - 1,
+      steps: batch?.steps.get(username) ?? [],
+    }));
+    if (result) session.broadcast(EVENTS.GAME_OVER, () => result);
     if (game.gameOver) void this.#finishRoom(session);
   }
 
@@ -650,7 +690,7 @@ export default class SocketGateway {
       // the versus reveal goes out before the board it introduces.
       session.broadcast(EVENTS.GAME_DECK_REVEAL, () => buildDeckReveal({ seats: reveal }));
       session.broadcast(EVENTS.GAME_INIT, (username) =>
-        buildStateView({ game, revision: session.revision, username })
+        this.#stateView(session, username)
       );
     } catch (error) {
       this.#log("error", `SocketGateway: game creation for room ${session.roomCode} failed`, { error: error.message });
@@ -670,7 +710,6 @@ export default class SocketGateway {
 
     const streamer = isDevRoomCode(session.roomCode) ? new EventFirehose({ session }) : null;
     this.#subscriptions.set(session.roomCode, {
-      bridge: new EventBridge({ session }).subscribe(),
       firehose: streamer?.subscribe() ?? null,
       streamer,
     });
@@ -688,7 +727,6 @@ export default class SocketGateway {
 
     const subscriptions = this.#subscriptions.get(roomCode);
     if (subscriptions) {
-      subscriptions.bridge();
       subscriptions.firehose?.();
       this.#subscriptions.delete(roomCode);
     }

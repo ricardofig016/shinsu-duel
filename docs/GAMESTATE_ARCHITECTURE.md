@@ -131,6 +131,8 @@ gameState.completeActionAfterDecision(() => {
 });
 ```
 
+The round lifecycle uses the same queue: turn end, round-end cleanup, the next round setup, each per-round draw, and turn start each resume only after the previous phase's decision resolves. Game over stops queued lifecycle work.
+
 This guarantees an action never advances the turn (or a card never resolves its next effect) before the player's choice has actually changed state.
 
 ---
@@ -142,8 +144,8 @@ This guarantees an action never advances the turn (or a card never resolves its 
 LifecycleEngine.deployUnit(gameState, username, handIndex, positionCode)
   → { unit, overflowDestroyed }
 
-// Destroy a unit (emits unit:destroyed, cleans modifiers)
-LifecycleEngine.destroyUnit(gameState, unit)
+// Destroy a unit (emits unit:destroyed with its reason, cleans modifiers)
+LifecycleEngine.destroyUnit(gameState, unit, reason = "destroyed")
 
 // Kill a unit through the lethal pipeline: death intent (Undying) →
 // unit:killed (the killer's Bloodthirsty restores HP here) → destroy.

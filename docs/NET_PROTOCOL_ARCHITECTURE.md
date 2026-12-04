@@ -20,7 +20,6 @@ The layer lives in `server/game/net/` and has one job per module:
 | `BotSeats.js`         | Owns each bot room's bot seat: assembles, reassembles on restart, releases on finish  |
 | `SeatPresence.js`     | Owns the pre-game presence grace windows                                               |
 | `sessionStart.js`     | Resolves a session's start plan: re-validated decks, the bot deck, the versus reveal   |
-| `eventBridge.js`      | Forwards engine events that must reach a player outside the action cycle              |
 | `eventFirehose.js`    | Streams compact engine event lines to a dev room's seats                              |
 | `debugQueries.js`     | The dev console's read-only queries and their projections                             |
 
@@ -60,11 +59,10 @@ All names come from `EVENTS` in `protocol.js`; the net layer contains no raw eve
 | `debug-firehose`      | client → server  | dev-console firehose toggle, refused outside a dev room                         |
 | `debug-restart`       | client → server  | dev-console restart, refused outside a dev room                                 |
 | `game-init`           | server → client  | game start, rejoin to a started session, answer to a state request              |
-| `game-update`         | server → client  | after each accepted action or decision, broadcast to every seat                 |
+| `game-update`         | server → client  | after each accepted action or decision: ordered playback steps and the final seat view |
 | `game-error`          | server → client  | a rejected message; delivered to the sender only                                |
 | `game-over`           | server → client  | the action that ends the game, any action sent after it, and every connection to a finished room |
 | `game-waiting`        | server → client  | a lone player in an unfinished room (no session can exist yet)                  |
-| `game-hand-peek`      | server → client  | a hand-peek reveal, delivered to the peeking player's connections only          |
 | `game-deck-status`    | server → client  | selection progress, redacted to the receiving seat                               |
 | `game-deck-reveal`    | server → client  | both picks are locked and the game is about to be created, just before `game-init` |
 | `debug-result`        | server → client  | the answer to one `debug-query`, delivered to the sender only                   |
@@ -75,10 +73,9 @@ All names come from `EVENTS` in `protocol.js`; the net layer contains no raw eve
 Every payload is built in `protocol.js` and builders return the exact object on the wire:
 
 - `buildStateView({ game, revision, username })` wraps `GameState.getClientState(username)` with the session revision. The shape of that per-username view (hidden opponent hand, owner-only pending decision, condition magnitudes, runtime traits, equipment, granted abilities, positions) is documented in `GAMESTATE_ARCHITECTURE.md`.
-- `buildError(message, code, requestId)` returns `{ message }`, plus `code` when the rejection carries one, plus `requestId` when the refusal answers a dev-console query, so the console settles exactly that query. A refusal that answers no query carries no `requestId`, and the console leaves its queries in flight when it sees one. `code` is validated against `ERROR_CODES`, so a client can act on the reason instead of on the message text; an identity failure (`unauthenticated`) is the only coded rejection today (see `AUTHENTICATION.md`).
+- `buildError(message, code, requestId)` returns `{ message }`, plus `code` when the rejection carries one, plus `requestId` when the refusal answers a dev-console query, so the console settles exactly that query. A refusal that answers no query carries no `requestId`, and the console leaves its queries in flight when it sees one. `code` is validated against `ERROR_CODES`, so a client can act on the reason instead of on the message text; The coded reasons are `unauthenticated` (see `AUTHENTICATION.md`), `stale-move`, and `match-faulted`.
 - `buildGameOverResult(gameOver, { playAgain })` returns `{ winner, reason }`, plus `playAgain` when given: whether the room offers a fresh game against the same opponent (`offersPlayAgain` in the room store: a bot room outside the dev rooms). The seats always receive it with `playAgain`; the bare result is what the room records.
 - `buildWaitingPayload()` returns the fixed waiting message.
-- `buildHandPeek(peek)` returns an independent copy of the reveal.
 - `buildDeckSelect({ deckId })` returns `{ deckId }` for the inbound selection.
 - `buildDeckStatus({ dev, viewer, seats })` returns `{ dev, seats }`, one entry per
   seat in seat order: `{ username, deckChosen, connected, bot, deckId, deckName, illegal }`.
@@ -110,7 +107,21 @@ The revision counter starts at 0 and is bumped:
 - by 1 for each accepted debug action (a dev-console mutation is an engine action),
 - by 1 for each accepted decision.
 
-Rejected input never bumps the counter, so a client comparing revisions can tell whether it has missed a snapshot. Every outbound snapshot (`game-init` and `game-update`) carries the session's current revision. Deck selections happen before any game state exists, so they never touch the counter, and neither do `game-deck-status`, `game-deck-reveal`, dev-console queries, their results, the firehose, or the firehose toggle.
+A newer `game-update` has `fromRevision` equal to the previous accepted revision.
+
+Rejected input never bumps the counter, so a client comparing revisions can tell whether it has missed a snapshot. Every outbound snapshot (`game-init` and `game-update`) carries the session's `gameId` and current revision. Deck selections happen before any game state exists, so they never touch the counter, and neither do `game-deck-status`, `game-deck-reveal`, dev-console queries, their results, the firehose, or the firehose toggle.
+
+---
+
+## Match Playback
+
+A game update explains an accepted input; it does not replace the final state view as authority. `GameSession` captures one batch while the engine runs the input. `MatchPlayback.js` translates canonical `EVT` events and a few explicit lifecycle markers into the step catalog in `public/game/matchSteps.js`, using only data the receiving seat may see. A hidden draw becomes `{ owner }`; a hand reveal reaches only its observer. Decision steps are public as `{ owner, type }`, while the decision id and candidates reach only the owner. Each step has an `id`, a `beat`, a `type`, `data`, an optional `cause`, an optional `presentation` key, and an optional patch to public board slices. Steps in one beat play together. The update payload is the final seat view plus `fromRevision` and `steps`.
+
+Recording is observer-only and uses no clock, rng, or id factory. A step patch is derived from projected views, so a board change is never computed on the client. Capture failure or more than 512 steps logs a degraded batch and sends only required hand reveals; the final view remains complete. An exception before any change to `toSerializedState()` is a normal rejection. The serialized clock and id counters make emitted events count as changes, so input checks belong in `validate()`. An authoritative failure after mutation starts the match fault path: the session refuses further input and every seat receives `match-faulted`.
+
+Every human action and decision carries the `{ gameId, revision }` it was built from. The gateway rejects a stale move before identity stamping, answers `stale-move`, and sends a fresh `game-init`, so an old hand index cannot address a new hand. Bot seats use the same envelope.
+
+The board's `public/game/matchPlayback.js` controller owns playback order. It queues contiguous updates FIFO, applies each beat in order, then commits the final view. A newer update never cuts the queue. Gaps, invalid batches, reconnects, and failed renders cancel queued playback and request a baseline. Input stays locked until the final queued view is shown, and only a committed view can open a decision prompt or the result overlay. Cue timing lives in `public/game/matchTiming.js`: presets, step profiles, viewer-specific variants, and presentation keys resolve to milliseconds, then playback divides by speed. Disabling cues still applies every board patch.
 
 ---
 
@@ -161,7 +172,7 @@ The command surface the console exposes for these messages, and what each comman
 
 ## Game Over
 
-The ending broadcast (`game-over`, then the final `game-update`) reaches every seat first. The gateway then closes the room: it records the bare result on the room record through `recordResult`, which stamps `endedAt` and keeps the first result if asked again, then stops the room's bot seat, drops the session, and closes the seats' sockets. From then on the record answers the room: the over step, `GET /game/:roomCode/result` (the result and `playAgain`, for the room's players), and the socket guard above. A server restart cannot reopen a finished room because the step reads the record before the registry.
+The ending broadcast (the final `game-update`, then `game-over`) reaches every seat first. The gateway then closes the room: it records the bare result on the room record through `recordResult`, which stamps `endedAt` and keeps the first result if asked again, then stops the room's bot seat, drops the session, and closes the seats' sockets. From then on the record answers the room: the over step, `GET /game/:roomCode/result` (the result and `playAgain`, for the room's players), and the socket guard above. A server restart cannot reopen a finished room because the step reads the record before the registry.
 
 - **Dev rooms** are never recorded and keep their session, because they are reused: the board keeps the result on screen and `debug.restart()` replays the room.
 - **A failed write** is logged and leaves the session in place, which still answers every seat with the result; every such answer (a late action, a state request, a reconnect) retries the close.
@@ -187,17 +198,11 @@ On disconnect the socket is detached from its seat and nothing else changes: the
 
 ---
 
-## Event Bridge
-
-`eventBridge.js` subscribes to the session game's event bus as a post-phase observer, only through `EVT` constants. It handles engine events that must reach a player outside the action and decision response cycle. The first case is the hand-peek reveal: `HAND_PEEKED` is forwarded as a targeted `game-hand-peek` message to the observing seat's connections. Delivery failures are recorded on the emit result and never abort the authoritative event chain.
-
----
-
 ## Client Rendering
 
 `public/pages/game/script.js` is the board page's entry: it loads the page data, wires the socket, and renders every snapshot as the whole board rather than as a patch. Each board area has its own module under `public/pages/game/board/` (HUD, combat slots, decks, fields, hands, placement slots, drag, decision prompt, overlays, one-time setup), and `board/mounted.js` holds the mounted-element registry they all reconcile through. The page passes the renderers narrow `emitAction` / `emitDecision` callbacks rather than the socket, and the store where a module reads state after the snapshot that rendered it. UI-only state stays in the module that owns it rather than in the store, which holds only the authoritative payload: the drag in progress is one record in `board/dragRecord.js`, and the decision selection lives in `board/decisionPrompt.js`. Three rules keep the render from flashing the screen:
 
-- **Snapshots coalesce.** A snapshot replaces the previous one entirely, so an update that arrives while a render is running becomes the pending state and every earlier one is dropped. A turn change delivers several in a row (the player's action, then the opponent's or the bot's), and painting each of them would repaint the same board several times.
+- **Playback queues updates.** The playback controller renders each beat and committed view in order; it never drops a contiguous update.
 - **Mounted elements are reconciled, never rebuilt.** Hand cards are keyed by the card they show (a hidden card by its slot), field units by unit id and are remounted only when what they show changed, deck backs are a pool of plain frames rather than mounted components, and the five position combat slots are keyed by position code. Mounting a card fits its text and mounts about ten tooltips, so rebuilding the board per snapshot painted the hand half-built, re-created the deck stack on every update, and re-mounted every tooltip on the board.
 - **One-time chrome is mounted once.** A boot-time setup (`setupBoard`) mounts the tooltips whose copy never changes and binds the listeners that outlive a snapshot; re-binding them per snapshot would stack handlers and mount a second tooltip per container. Everything state-dependent stays in the render path and reconciles like the mounted elements above — the placement slots included.
 

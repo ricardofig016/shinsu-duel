@@ -6,7 +6,6 @@ import {
   buildError,
   buildGameOverResult,
   buildWaitingPayload,
-  buildHandPeek,
   buildDeckSelect,
   buildDeckStatus,
   buildDeckReveal,
@@ -30,7 +29,6 @@ describe("protocol event names", () => {
     expect(EVENTS.GAME_ERROR).toBe("game-error");
     expect(EVENTS.GAME_OVER).toBe("game-over");
     expect(EVENTS.GAME_WAITING).toBe("game-waiting");
-    expect(EVENTS.GAME_HAND_PEEK).toBe("game-hand-peek");
     expect(EVENTS.GAME_DECK_STATUS).toBe("game-deck-status");
     expect(EVENTS.GAME_DECK_REVEAL).toBe("game-deck-reveal");
     expect(EVENTS.GAME_DEBUG_RESULT).toBe("debug-result");
@@ -192,27 +190,6 @@ describe("payload builders", () => {
 
   test("buildWaitingPayload returns the exact waiting payload", () => {
     expect(buildWaitingPayload()).toEqual({ message: "Waiting for the other player to join." });
-  });
-
-  test("buildHandPeek returns an independent copy of the reveal", () => {
-    const peek = {
-      owner: "Bob",
-      observer: "Alice",
-      cards: [{ id: 5, name: "Test Shinheuh", cost: 2, type: "unit" }],
-    };
-    const payload = buildHandPeek(peek);
-
-    expect(payload).toEqual(peek);
-    expect(payload.cards[0]).not.toBe(peek.cards[0]);
-
-    peek.cards[0].name = "tampered";
-    expect(payload.cards[0].name).toBe("Test Shinheuh");
-  });
-
-  test("buildHandPeek rejects malformed reveals", () => {
-    expect(() => buildHandPeek(null)).toThrow(TypeError);
-    expect(() => buildHandPeek({ owner: "Bob", observer: "", cards: [] })).toThrow(TypeError);
-    expect(() => buildHandPeek({ owner: "Bob", observer: "Alice" })).toThrow(TypeError);
   });
 
   test("buildDeckSelect returns the exact payload", () => {

@@ -25,6 +25,8 @@ import Logger from "./Logger.js";
 import Card from "./Card.js";
 import { isTestCard } from "../utils/test-card.js";
 import PendingDecisions, { ResolutionState } from "./PendingDecisions.js";
+import { currentPlaybackCause, recordMatchStep, togetherInPlayback, withPlaybackCause } from "./MatchPlayback.js";
+import { markInputFault } from "./InputFault.js";
 import PlayTracking from "./PlayTracking.js";
 import { projectClientState } from "./ClientProjection.js";
 import { createSnapshot, serializeState } from "./StateSerialization.js";
@@ -253,28 +255,29 @@ export default class GameState {
     this.eventBus.on(EVT.ROUND_START, () => {
       this._playTracking.resetRound();
       for (const username of this.usernames) {
-        CombatSlotService.resetAll(this.playerStates[username]);
+        CombatSlotService.resetAll(this.playerStates[username], this.eventBus);
       }
     }, { phase: "execute" });
 
     // Round end: remove conditions, reset Shinheuh slot
-    this.eventBus.on(EVT.ROUND_END, () => {
+    this.eventBus.on(EVT.ROUND_END, () => this.completeActionAfterDecision(() => {
       for (const username of this.usernames) {
         const field = this.playerStates[username]?.field;
         if (!field) continue;
         const allUnits = [...(field.frontline || []), ...(field.backline || [])];
         for (const unit of allUnits) {
           this.modifierStack.removeWhere(
-            (m) => m.targetId === unit.id && m.type === "condition"
+            (m) => m.targetId === unit.id && m.type === "condition",
+            "round-end"
           );
         }
-        CombatSlotService.resetShinheuhSlot(this.playerStates[username]);
+        CombatSlotService.resetShinheuhSlot(this.playerStates[username], this.eventBus);
       }
       // A continuous grant_global_condition (e.g. Name Hunt Station's Rooted)
       // is a condition, so the wipe above just removed it too — reapply it
       // for every unit that still matches an active grant.
       this._globalRuleRegistry?.reconcile(this);
-    }, { phase: "execute" });
+    }), { phase: "post", priority: 100 });
 
     this.eventBus.on(EVT.TURN_END, () => {
       this._playTracking.resetTurn();
@@ -411,12 +414,16 @@ export default class GameState {
       round: this.round,
     });
 
-    if (isPassAction) {
-      if (this.roundEndOnTurnEnd) this.#endRound();
-      else this.roundEndOnTurnEnd = true; // set the flag to true for the next turn
-    } else this.roundEndOnTurnEnd = false; // reset the flag if the action was not a pass
+    this.completeActionAfterDecision(() => {
+      if (this.gameOver) return;
+      if (isPassAction && this.roundEndOnTurnEnd) this.#endRound();
+      else this.roundEndOnTurnEnd = isPassAction;
+      this.completeActionAfterDecision(() => this.#startNextTurn());
+    });
+  }
 
-    // flip turn to the next player
+  #startNextTurn() {
+    if (this.gameOver) return;
     this.currentTurn = this.usernames.find((p) => p !== this.currentTurn);
     this.eventBus.emit(EVT.TURN_START, {
       username: this.currentTurn,
@@ -470,11 +477,24 @@ export default class GameState {
       username: this.currentTurn,
       round: this.round,
     });
+    this.completeActionAfterDecision(() => this.#startNextRound());
+  }
+
+  #startNextRound() {
+    if (this.gameOver) return;
+    recordMatchStep(this, "round.ended", { round: this.round });
     this.round++;
-    ShinsuService.reset(this.playerStates[this.usernames[0]], this.round);
-    ShinsuService.reset(this.playerStates[this.usernames[1]], this.round);
+    togetherInPlayback(this, () => {
+      for (const username of this.usernames) ShinsuService.reset(this.playerStates[username], this.round, this.eventBus);
+    });
     this.roundEndOnTurnEnd = false; // reset the flag for the next round
-    for (const username of this.usernames) {
+    this.#drawForRound(0);
+  }
+
+  #drawForRound(index) {
+    if (this.gameOver) return;
+    const username = this.usernames[index];
+    if (username !== undefined) {
       // The per-round draw is a draw like any other: announce each card so
       // `draw` passives observe it. The opening-hand deal stays silent
       // because no unit exists to observe it.
@@ -489,6 +509,8 @@ export default class GameState {
           deckSize: this.playerStates[username].deck.length,
         });
       }
+      this.completeActionAfterDecision(() => this.#drawForRound(index + 1));
+      return;
     }
     this.eventBus.emit(EVT.ROUND_START, {
       username: this.currentTurn,
@@ -528,7 +550,12 @@ export default class GameState {
     this.logger.beginUserInput({ kind: "action", payload: action });
     try {
       handler.validate(data, this);
-      handler.execute(data, this);
+      const before = JSON.stringify(this.toSerializedState());
+      try { handler.execute(data, this); }
+      catch (error) {
+        if (JSON.stringify(this.toSerializedState()) !== before) throw markInputFault(error);
+        throw error;
+      }
       this.logger.endUserInput({ ok: true });
     } catch (error) {
       this.logger.endUserInput({ ok: false, error });
@@ -735,7 +762,11 @@ export default class GameState {
    * @returns {string} the new decision's id
    */
   createPendingDecision(spec) {
-    return this._decisions.create(spec);
+    const cause = currentPlaybackCause(this);
+    const resolve = spec.resolve && cause
+      ? (choices) => withPlaybackCause(this, cause, () => spec.resolve(choices))
+      : spec.resolve;
+    return this._decisions.create({ ...spec, resolve });
   }
 
   /**

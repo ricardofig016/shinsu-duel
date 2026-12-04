@@ -297,8 +297,8 @@ describe("GameSession delivery", () => {
     expect(() => session.sendTo("Alice", "game-update")).toThrow(TypeError);
     expect(() => session.sendTo("Mallory", "game-update", () => ({}))).toThrow(/no seat for Mallory/);
 
-    session.sendTo("Alice", "game-hand-peek", (username) => ({ to: username }));
-    expect(alice1.sent).toEqual([{ event: "game-hand-peek", payload: { to: "Alice" } }]);
+    session.sendTo("Alice", "seat-message", (username) => ({ to: username }));
+    expect(alice1.sent).toEqual([{ event: "seat-message", payload: { to: "Alice" } }]);
     expect(bob1.sent).toEqual([]);
   });
 });

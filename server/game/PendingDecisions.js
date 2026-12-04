@@ -1,4 +1,5 @@
 import * as IdFactory from "./IdFactory.js";
+import { markInputFault } from "./InputFault.js";
 import EVT from "./EventCatalog.js";
 
 /**
@@ -190,7 +191,7 @@ export default class PendingDecisions {
       this.#logger.endUserInput({ ok: true });
     } catch (error) {
       this.#logger.endUserInput({ ok: false, error });
-      throw error;
+      throw markInputFault(error);
     }
   }
 
@@ -214,17 +215,26 @@ export default class PendingDecisions {
    */
   cancel(predicate) {
     if (typeof predicate !== "function") return 0;
+    const cancelled = [];
     let removed = 0;
     while (this.#active && predicate(this.#active)) {
+      cancelled.push(this.#active);
       this.#active = this.#stack.pop() || null;
       removed++;
     }
-    const kept = this.#stack.filter((d) => !predicate(d));
+    const kept = this.#stack.filter((d) => {
+      if (!predicate(d)) return true;
+      cancelled.push(d);
+      return false;
+    });
     removed += this.#stack.length - kept.length;
     this.#stack = kept;
     if (removed > 0) {
       this.#depth = Math.max(0, this.#depth - removed);
       if (!this.#active) this.#state = ResolutionState.IDLE;
+    }
+    for (const decision of cancelled) {
+      this.#eventBus.emit(EVT.DECISION_CANCELLED, { decisionId: decision.decisionId, owner: decision.owner, type: decision.type });
     }
     return removed;
   }

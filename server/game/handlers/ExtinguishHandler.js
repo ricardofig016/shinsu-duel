@@ -28,14 +28,6 @@ export default class ExtinguishHandler extends BaseHandler {
       delta: gameState.playerStates[owner].lighthouses.amount - oldAmount,
     });
 
-    if (gameState.playerStates[owner].lighthouses.amount <= 0) {
-      context.emitChild(EVT.GAME_LIGHTHOUSES_DEPLETED, {
-        owner,
-        loser: owner,
-        opponent: gameState.usernames.find((u) => u !== owner),
-      });
-    }
-
     return { extinguished: oldAmount - gameState.playerStates[owner].lighthouses.amount, current: gameState.playerStates[owner].lighthouses.amount, depleted: gameState.playerStates[owner].lighthouses.amount <= 0 };
   }
 }

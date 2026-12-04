@@ -76,6 +76,10 @@ function wrapSocket(socket) {
       });
     },
     emit(event, payload) {
+      if ((event === EVENTS.GAME_ACTION || event === EVENTS.GAME_DECISION) && payload && typeof payload === "object") {
+        const view = this.lastPayloadOf(EVENTS.GAME_UPDATE) ?? this.lastPayloadOf(EVENTS.GAME_INIT);
+        if (view) payload = { gameId: view.gameId, revision: view.revision, ...payload };
+      }
       socket.emit(event, payload);
     },
     disconnect() {
