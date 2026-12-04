@@ -37,13 +37,32 @@ const violeRequirement = {
 };
 
 describe("buildUnitHeaderIcons", () => {
-  test("draws one equipment icon for any number of attachments", () => {
-    const entries = buildUnitHeaderIcons({ equipmentAttachments: ["Narumada", "Blue Thryssa"] }, glossary);
+  test("links all attached cards under one equipment icon in attachment order", () => {
+    const cardsByName = new Map([
+      ["test blue thryssa", { slug: "test_blue_thryssa" }],
+      ["test ignite weapon - ignited", { slug: "test_ignite_weapon_ignited" }],
+    ]);
+    const entries = buildUnitHeaderIcons({
+      equipmentAttachments: ["Test Ignite Weapon - Ignited", "Test Blue Thryssa"],
+    }, glossary, cardsByName);
 
     expect(entries).toHaveLength(1);
     expect(entries[0].iconPath).toBe("/assets/icons/other/equipment.png");
     expect(entries[0].title).toBe("Equipment");
-    expect(entries[0].texts).toEqual(["Narumada", "Blue Thryssa"]);
+    expect(entries[0].texts).toEqual([{ segments: [
+      { type: "card", ref: "test_ignite_weapon_ignited", text: "Test Ignite Weapon - Ignited" },
+      ", ",
+      { type: "card", ref: "test_blue_thryssa", text: "Test Blue Thryssa" },
+    ] }]);
+  });
+
+  test("keeps an unresolved attachment readable without a dead link", () => {
+    const cardsByName = new Map([["test armor", { slug: "test_armor" }]]);
+    const [entry] = buildUnitHeaderIcons({ equipmentAttachments: ["Unknown Equipment", "Test Armor"] }, glossary, cardsByName);
+
+    expect(entry.texts).toEqual([{ segments: [
+      "Unknown Equipment", ", ", { type: "card", ref: "test_armor", text: "Test Armor" },
+    ] }]);
   });
 
   test("keeps the card-vertical header order: equipment, attributes, evolve, ignition, passives, requirements", () => {
@@ -129,7 +148,7 @@ describe("buildUnitHeaderIcons", () => {
     const [entry] = buildUnitHeaderIcons({ equipmentAttachments: ["Narumada"] }, null);
 
     expect(entry.title).toBe("Equipment");
-    expect(entry.texts).toEqual(["Narumada"]);
+    expect(entry.texts).toEqual([{ segments: ["Narumada"] }]);
   });
 
   test("ignores blank attachment names", () => {
@@ -193,7 +212,7 @@ describe("the card's back sections", () => {
     const icons = buildUnitHeaderIcons({ equipmentAttachments: ["Narumada"], attributes: [attribute] }, glossary);
 
     expect(icons.map((icon) => icon.kind)).toEqual(["equipment", "attribute"]);
-    expect(icons[0].gameTexts).toEqual(["Narumada"]);
+    expect(icons[0].gameTexts).toEqual([{ segments: ["Narumada"] }]);
     expect(icons[1].gameTexts).toEqual([{ segments: ["Generates a fire charge."] }]);
   });
 });

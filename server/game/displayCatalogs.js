@@ -255,11 +255,20 @@ export function getPlacementRegistry() {
   );
 }
 
+const GUIDE_ATTRIBUTES = new Set(["silver-dwarf", "red-witch"]);
+
+function buildAttributes(copy) {
+  return Object.fromEntries(Object.entries(projectCatalog(attributesSource, copy)).map(([code, entry]) => [
+    code,
+    { ...entry, title: GUIDE_ATTRIBUTES.has(code) ? `Guide - ${entry.name}` : entry.name },
+  ]));
+}
+
 function build() {
   const copy = compiledCatalog;
   const glossary = buildGlossary(copy);
   return {
-    attributes: projectCatalog(attributesSource, copy.attributes),
+    attributes: buildAttributes(copy.attributes),
     traits: projectCatalog(traitsSource, copy.traits),
     positions: projectCatalog(positionsSource, copy.positions),
     conditions: projectCatalog(conditionsSource, copy.conditions),

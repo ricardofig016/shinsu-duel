@@ -84,7 +84,7 @@
     },
     "fire-charge": {
       "name": "Fire Charge",
-      "description": "A Hwayeomsa resource spent to create Incinerates."
+      "description": "A Hwayeomsa resource spent to create [[series:Incinerate|Incinerates]]."
     }
   },
   "triggers": {
@@ -216,7 +216,7 @@
     },
     "fireCharges": {
       "name": "Fire Charges",
-      "texts": ["Gained by your Hwayeomsa units and consumed by Fire Core to create Incinerate cards."]
+      "texts": ["Gained by your Hwayeomsa units and consumed by [[card:Fire Core]] to create [[series:Incinerate]] cards."]
     },
     "deck": {
       "name": "Deck",

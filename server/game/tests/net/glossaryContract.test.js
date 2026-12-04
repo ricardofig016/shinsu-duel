@@ -94,6 +94,30 @@ describe("GET /glossary: the client tooltip copy contract", () => {
     }
   });
 
+  test("links Fire Core and the Incinerate series in Fire Charge copy", async () => {
+    const response = await fetch(`${harness.baseUrl}/glossary/`);
+    expect(response.ok).toBe(true);
+    const { hud, terms } = await response.json();
+
+    expect(hud.fireCharges.texts[0].segments).toEqual(expect.arrayContaining([
+      { type: "card", ref: "fire_core", text: "Fire Core" },
+      { type: "series", ref: "incinerate", text: "Incinerate" },
+    ]));
+    expect(terms["fire-charge"].description.segments).toContainEqual(
+      { type: "series", ref: "incinerate", text: "Incinerates" }
+    );
+  });
+
+  test("serves guide tooltip titles without changing attribute names", async () => {
+    const response = await fetch(`${harness.baseUrl}/attributes/`);
+    expect(response.ok).toBe(true);
+    const attributes = await response.json();
+
+    expect(attributes["silver-dwarf"]).toMatchObject({ name: "Silver Dwarf", title: "Guide - Silver Dwarf" });
+    expect(attributes["red-witch"]).toMatchObject({ name: "Red Witch", title: "Guide - Red Witch" });
+    expect(attributes.hwayeomsa.title).toBe("Hwayeomsa");
+  });
+
   test("composes rank entries from the canonical rank catalog", async () => {
     const response = await fetch(`${harness.baseUrl}/glossary/`);
     const { ranks } = await response.json();

@@ -3,11 +3,6 @@ import affiliations from "../data/affiliations.json" with { type: "json" };
 import { getAttributes, getPositions, getTraits } from "./displayCatalogs.js";
 import { deployLinesFor } from "./placement.js";
 
-// Guide attributes carry their category in the tooltip title (RULES.md §Guide).
-const GUIDE_ATTRIBUTES = new Set(["silver-dwarf", "red-witch"]);
-
-const attributeTitle = (code, data) => (GUIDE_ATTRIBUTES.has(code) ? `Guide - ${data.name}` : data.name);
-
 export default class Card {
   constructor(cardId, cardData, owner, bus) {
     this.id = IdFactory.cardInstance(cardId); // deterministic instance id
@@ -142,7 +137,7 @@ export default class Card {
       this.attributes
         .filter((code) => catalog[code] !== undefined)
         .sort((a, b) => catalogOrder.get(a) - catalogOrder.get(b))
-        .map((code) => [code, { ...catalog[code], title: attributeTitle(code, catalog[code]) }])
+        .map((code) => [code, { ...catalog[code] }])
     );
     return this.#addArtworkPathToDictionary(views, "attributes");
   }

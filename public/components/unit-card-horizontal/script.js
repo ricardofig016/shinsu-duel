@@ -1,7 +1,7 @@
 import { addTooltip } from "/utils/component-util.js";
 import { getGlossary } from "/utils/glossary.js";
 import { openCardDetail } from "/components/card-detail-overlay/script.js";
-import { buildUnitHeaderIcons } from "/utils/unit-header-icons.js";
+import { loadUnitHeaderIcons } from "/utils/unit-header-icons.js";
 import { buildTraitStripEntries } from "/utils/unit-trait-strip.js";
 import { getPlacementSlots } from "/utils/positions.js";
 import { buildHpViewModel } from "/game/viewModels.js";
@@ -52,7 +52,7 @@ const loadIconRow = async (container, entries, { iconClass, badgeClass = null })
  */
 const loadRibbon = async (container, unit, glossary) => {
   const ribbon = container.querySelector(".unit-card-horizontal-ribbon");
-  const entries = buildUnitHeaderIcons(unit, glossary);
+  const entries = await loadUnitHeaderIcons(unit, glossary);
   // An icon-less ribbon is hidden outright: it is already out of the card's
   // flow, and display: none keeps it from being hit-tested over the artwork.
   ribbon.classList.toggle("hidden", entries.length === 0);

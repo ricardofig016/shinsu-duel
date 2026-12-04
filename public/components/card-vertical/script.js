@@ -3,7 +3,7 @@ import { getGlossary } from "/utils/glossary.js";
 import { renderSegments } from "/utils/card-text-dom.js";
 import { setCardFlipClickable, wireCardFlipClick } from "/utils/card-flip.js";
 import { openCardDetail } from "/components/card-detail-overlay/script.js";
-import { buildCardBackSections, buildUnitHeaderIcons } from "/utils/unit-header-icons.js";
+import { buildCardBackSections, loadUnitHeaderIcons } from "/utils/unit-header-icons.js";
 import { getPlacementSlots } from "/utils/positions.js";
 import { buildHpViewModel } from "/game/viewModels.js";
 import {
@@ -92,7 +92,8 @@ const loadHeaderIcons = async (container, model, glossary) => {
   const headerIcons = container.querySelector(".card-vertical-header-icons");
   headerIcons.replaceChildren();
 
-  for (const { iconPath, title, texts } of buildUnitHeaderIcons(model, glossary)) {
+  const entries = await loadUnitHeaderIcons(model, glossary);
+  for (const { iconPath, title, texts } of entries) {
     const img = document.createElement("img");
     img.src = iconPath;
     // The name's fit measurement depends on the icons' rendered widths;

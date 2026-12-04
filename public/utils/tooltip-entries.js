@@ -29,15 +29,15 @@ const KNOWN_STYLES = new Set(TOOLTIP_ENTRY_STYLES);
  * The tooltip title for a catalog entry. A numeric entry states its number, so
  * a trait or condition tooltip reads "Resilient 3" where the value is known and
  * "Resilient X" where it is not — a static `[[trait:Resilient]]` hover has no
- * instance to read one from. A non-numeric entry keeps its plain name.
+ * instance to read one from. A catalog title takes precedence over the name.
  *
- * @param {{ name?: string, numeric?: boolean }|null} entry catalog entry
+ * @param {{ title?: string, name?: string, numeric?: boolean }|null} entry catalog entry
  * @param {number|string|null} [value] the entry's value, when the caller knows it
  */
 export const buildEntryTitle = (entry, value = null) => {
-  const name = entry?.name ?? "";
-  if (entry?.numeric !== true) return name;
-  return `${name} ${value ?? TITLE_VALUE_FALLBACK}`;
+  const title = entry?.title ?? entry?.name ?? "";
+  if (entry?.numeric !== true) return title;
+  return `${title} ${value ?? TITLE_VALUE_FALLBACK}`;
 };
 
 /**
@@ -252,6 +252,13 @@ export const buildTypeLetterTooltip = (model, glossary) => {
   return { title: entry.name, texts };
 };
 
+export const buildCardListEntry = (cards) => ({
+  segments: cards.flatMap(({ slug, name }, index) => [
+    ...(index > 0 ? [", "] : []),
+    typeof slug === "string" && slug !== "" ? { type: "card", ref: slug, text: name } : name,
+  ]),
+});
+
 const GROUP_MEMBER_LABELS = Object.freeze({
   series: "Cards in this series",
   affiliation: "Cards in this affiliation",
@@ -269,13 +276,7 @@ const GROUP_MEMBER_LABELS = Object.freeze({
 export const buildGroupMemberEntries = (groupType, members) => {
   const label = GROUP_MEMBER_LABELS[groupType];
   if (!label || !Array.isArray(members) || members.length === 0) return [];
-  const segments = members.flatMap((member, index) => [
-    ...(index > 0 ? [", "] : []),
-    typeof member.slug === "string" && member.slug !== ""
-      ? { type: "card", ref: member.slug, text: member.name }
-      : member.name,
-  ]);
-  return [{ text: label, style: "label" }, { segments }];
+  return [{ text: label, style: "label" }, buildCardListEntry(members)];
 };
 
 /**

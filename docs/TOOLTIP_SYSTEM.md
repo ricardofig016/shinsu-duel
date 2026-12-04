@@ -163,8 +163,8 @@ hover tooltip built from server-owned data:
 | Link type                                | Hover shows                                                                 |
 | ---------------------------------------- | --------------------------------------------------------------------------- |
 | `card`                                   | A card preview: the card face rendered through card-vertical, shown bare (the card is the whole tooltip, no frame chrome or title) |
-| `condition`, `trait`, `attribute`, `position` | The catalog entry's name, then its effect lines, then its own prose in italic (`GET /conditions`, `/traits`, `/attributes`, `/positions`) |
-| `keyword`, `rule`                        | The glossary `keywords`/`terms` copy (`GET /glossary`)                      |
+| `condition`, `trait`, `attribute`, `position` | The catalog entry's title or name, then its effect lines, then its own prose in italic (`GET /conditions`, `/traits`, `/attributes`, `/positions`) |
+| `keyword`, `rule`, `trigger`             | The glossary `keywords`/`terms`/`triggers` copy (`GET /glossary`)             |
 | `series`, `affiliation`                  | A "Cards in this series/affiliation" label, then every card in that group on one comma-separated line, each a card link; computed from the card catalog (`GET /cards/data`) |
 | `rank`                                   | The rank's cost range, then its prose (`GET /glossary`)                     |
 
@@ -196,7 +196,7 @@ from the enforced ones.
 | Shinheuh combat slot (board)       | The `kinds` glossary entry's name (`Shinheuh`) | That entry's description, with no line label and no italic verbose tail |
 | Special-kind position chip (a Landmark or Shinheuh on the board or a card face) | The placement slot's name | Line label, then the kind's own glossary description as compiled display segments — no italic verbose tail, because a kind authors no verbose copy |
 | Deployed unit artwork (`unit-card-horizontal`) | Unit name | The unit's own abilities as segment entries, then its equipment-granted abilities in italic — both keep their inline links |
-| Equipment header icon (both card faces) | Equipment (the glossary type name) | The names of the unit's attachments |
+| Equipment header icon (both card faces) | Equipment (the glossary type name) | Attached equipment on one comma-separated line, with card links for catalog matches |
 | Deployed unit hp (both card faces) | "<current>/<max> HP", or "<current> HP" when the card states no maximum | The glossary's current-hp copy |
 | Card hp below its maximum on entry | "<entry>/<max> HP" | The glossary's entry-hp copy |
 | Type letter (card-vertical)        | Kind name (standard shows "Unit") or type name | Kind or type summary from the glossary  |

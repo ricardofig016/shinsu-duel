@@ -707,7 +707,19 @@
         "texts": [
           {
             "segments": [
-              "Gained by your Hwayeomsa units and consumed by Fire Core to create Incinerate cards."
+              "Gained by your Hwayeomsa units and consumed by ",
+              {
+                "type": "card",
+                "ref": "fire_core",
+                "text": "Fire Core"
+              },
+              " to create ",
+              {
+                "type": "series",
+                "ref": "incinerate",
+                "text": "Incinerate"
+              },
+              " cards."
             ]
           }
         ]
@@ -842,7 +854,13 @@
       "fire-charge": {
         "description": {
           "segments": [
-            "A Hwayeomsa resource spent to create Incinerates."
+            "A Hwayeomsa resource spent to create ",
+            {
+              "type": "series",
+              "ref": "incinerate",
+              "text": "Incinerates"
+            },
+            "."
           ]
         }
       }

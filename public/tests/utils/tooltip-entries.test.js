@@ -94,6 +94,10 @@ describe("buildEntryTitle", () => {
     expect(buildEntryTitle({ name: "Resilient", numeric: true })).toBe("Resilient X");
   });
 
+  test("prefers a published guide title over the display name", () => {
+    expect(buildEntryTitle({ name: "Silver Dwarf", title: "Guide - Silver Dwarf" })).toBe("Guide - Silver Dwarf");
+  });
+
   test("keeps a non-numeric entry's plain name, and degrades without an entry", () => {
     expect(buildEntryTitle({ name: "Barrier", numeric: false })).toBe("Barrier");
     expect(buildEntryTitle({ name: "Barrier" })).toBe("Barrier");

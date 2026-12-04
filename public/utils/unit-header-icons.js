@@ -9,10 +9,8 @@
  * module owns the list, so neither face can drift from the other, and the
  * vertical card's back face reads the same list for its sections.
  *
- * Pure: it reads a flattened view model and the glossary and builds entry
- * descriptors. Nothing here touches the DOM, and nothing authors copy — the
- * glossary holds the concept descriptions and the card view holds the card's
- * own texts (see docs/TOOLTIP_SYSTEM.md).
+ * The builders read a flattened view model, glossary, and optional card
+ * catalog. Neither the builders nor the catalog loader touch the DOM.
  *
  * One descriptor is `{ kind, iconPath, title, texts, gameTexts }`: `texts` is
  * the tooltip's list (the game text, then the flavor that explains it, which
@@ -20,7 +18,8 @@
  * alone, which is what the card back shows.
  */
 
-import { buildCatalogEntryParts, buildProseEntry } from "./tooltip-entries.js";
+import { getCardCatalog } from "./card-catalog.js";
+import { buildCardListEntry, buildCatalogEntryParts, buildEntryTitle, buildProseEntry } from "./tooltip-entries.js";
 
 /**
  * The concept clauses of the list, in the order the card-vertical header draws
@@ -39,6 +38,8 @@ const CLAUSES = [
 
 /** One icon for a unit's equipment attachments, whatever they are. */
 const EQUIPMENT_ICON = "/assets/icons/other/equipment.png";
+
+const isAttachmentName = (name) => typeof name === "string" && name.trim() !== "";
 
 const isUsablePath = (path) =>
   typeof path === "string" && path.trim() !== "" && path !== "undefined" && path !== "null";
@@ -84,28 +85,27 @@ const conceptClause = (concepts, { concept, iconPath }, texts) => {
  *
  * @param {object} model a flattened card or unit view
  * @param {object|null} glossary the `/glossary` payload, when it loaded
+ * @param {Map<string, object>} [cardsByName] catalog views indexed by lowercase name
  */
-export const buildUnitHeaderIcons = (model, glossary) => {
+export const buildUnitHeaderIcons = (model, glossary, cardsByName) => {
   const concepts = glossary?.concepts ?? null;
   const entries = [];
   const add = (entry) => {
     if (isUsablePath(entry.iconPath) && entry.title) entries.push(entry);
   };
 
-  // The attachment names are display copy for the tooltip: the card face has
-  // one icon for all of them, so the tooltip is the only place they are read.
-  // Its title is the type's own name, so the copy stays glossary-owned;
-  // without the glossary the icon still draws and names itself generically.
-  const attachments = (model?.equipmentAttachments ?? []).filter(
-    (name) => typeof name === "string" && name.trim() !== ""
-  );
+  const attachments = (model?.equipmentAttachments ?? []).filter(isAttachmentName);
   if (attachments.length > 0) {
+    const texts = [buildCardListEntry(attachments.map((name) => ({
+      name,
+      slug: cardsByName?.get(name.toLowerCase())?.slug,
+    })))];
     add({
       kind: "equipment",
       iconPath: EQUIPMENT_ICON,
       title: glossary?.types?.equipment?.name ?? "Equipment",
-      texts: [...attachments],
-      gameTexts: [...attachments],
+      texts,
+      gameTexts: texts,
     });
   }
 
@@ -114,7 +114,7 @@ export const buildUnitHeaderIcons = (model, glossary) => {
     add({
       kind: "attribute",
       iconPath: attribute.iconPath,
-      title: attribute.title ?? attribute.name,
+      title: buildEntryTitle(attribute),
       texts: tooltipTexts(gameTexts, flavor),
       gameTexts,
     });
@@ -128,6 +128,13 @@ export const buildUnitHeaderIcons = (model, glossary) => {
   }
 
   return entries;
+};
+
+export const loadUnitHeaderIcons = async (model, glossary) => {
+  const catalog = model?.equipmentAttachments?.some(isAttachmentName)
+    ? await getCardCatalog().catch(() => null)
+    : null;
+  return buildUnitHeaderIcons(model, glossary, catalog?.byName);
 };
 
 /**
