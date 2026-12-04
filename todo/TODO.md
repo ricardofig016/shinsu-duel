@@ -9,13 +9,16 @@
 - [ ] game: add support for position: `any`
 - [ ] ui: make the board background match that game's active contract img
 - [ ] ui: position switching isn't possible
-- [ ] ui: events need a visual indicator
 - [ ] ui: unit targetting should use horizontal cards
 - [ ] game: rematch in friend rooms - both players agree, then a fresh room opens with both seated
 - [ ] game: lighthouses should be targettable as if they were units behind the backline; "all" target should include them
+- [ ] ui: a revealed card should be flipped and left face up unstead of needing a revealed hand button
+- [ ] ui: a flipped card should have a flip back animation on cancel (unfocus/flip another) instead of instantly going back to the start position
 
 ## Completed
 
+- [x] ui: equipped tooltip should have a link to the equipment card
+- [x] ui: events need a visual indicator
 - [x] bug: khun ran: evolving heals the enemy conduit 2hp (triggers jeonsulsa - should only be on deploy)
 - [x] bug: khun ran: devolving with missing hp makes khun ran have 0 hp and not die (could be a transformation bug)
 - [x] game: completely remove "keywords" (see `docs\COMPILED_CARD_DSL.md`)
