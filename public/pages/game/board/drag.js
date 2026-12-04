@@ -69,6 +69,7 @@ export const beginCardDrag = (event, cardDiv, handCard, cardType) => {
   // motionless cursor.
   const startX = event.clientX;
   const startY = event.clientY;
+  const pressedCardLink = event.target?.closest?.(".card-text-link-clickable") != null;
   let moved = false;
   const onMouseMove = (moveEvent) => {
     if (!moved && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > DRAG_THRESHOLD_PX) {
@@ -88,7 +89,7 @@ export const beginCardDrag = (event, cardDiv, handCard, cardType) => {
     cardDiv.classList.remove("invisible");
     cleanupDropTargets();
     clearDragged();
-    if (!moved) toggleCardFlip(cardDiv);
+    if (!moved && !pressedCardLink) toggleCardFlip(cardDiv);
   };
   document.addEventListener("mousemove", onMouseMove);
   document.addEventListener("mouseup", onMouseUp);

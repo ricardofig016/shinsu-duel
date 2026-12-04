@@ -353,8 +353,8 @@ describe("render order", () => {
 
     const tooltip = fs.readFileSync(path.join(root, "public/components/tooltip/script.js"), "utf-8");
     expect(tooltip).not.toMatch(/classList\.remove\("active"\)/);
-    expect(tooltip).toMatch(/addEventListener\("mouseout", \(\) => tooltipPins\.left\(pin\)\)/);
-    expect(tooltip).toMatch(/addEventListener\("mouseleave", \(\) => tooltipPins\.left\(pin\)\)/);
+    expect(tooltip).toMatch(/addEventListener\("mouseout", \(\) => tooltipPins\.left\(pin\), listenerOptions\)/);
+    expect(tooltip).toMatch(/addEventListener\("mouseleave", \(\) => tooltipPins\.left\(pin\), listenerOptions\)/);
   });
 
   test("a tooltip is built on its target's first hover, not when the target renders", () => {
@@ -374,9 +374,11 @@ describe("render order", () => {
   test("a tooltip built during a hover shows for that hover", () => {
     const tooltip = fs.readFileSync(path.join(root, "public/components/tooltip/script.js"), "utf-8");
     const replay = tooltip.slice(tooltip.indexOf("const pointer = initialHover?.()"));
-    // revealed before it is placed, so the frame has a box to measure
-    expect(replay.indexOf("show();")).toBeGreaterThan(-1);
-    expect(replay.indexOf("show();")).toBeLessThan(replay.indexOf("follow("));
+    expect(replay).toMatch(/if \(pointer\) show\(\{ clientX: pointer\.x, clientY: pointer\.y \}\);/);
+    const show = tooltip.slice(tooltip.indexOf("const show = (pointer) =>"));
+    // placed after it has a box to measure, but before a nested Shift hover pins it
+    expect(show.indexOf("showTooltipFrame(tooltipFrame);")).toBeLessThan(show.indexOf("follow(pointer);"));
+    expect(show.indexOf("follow(pointer);")).toBeLessThan(show.indexOf("tooltipPins.opened(pin);"));
     const dom = fs.readFileSync(path.join(root, "public/utils/card-text-dom.js"), "utf-8");
     expect(dom).toMatch(/initialHover: \(\) => \(state\.cancelled \? null : pointer\)/);
   });
@@ -427,9 +429,27 @@ describe("tooltip lifetime trigger", () => {
     const settleHandler = source.slice(settledAt, settledAt + 320);
     // the drop is decided for the tooltip that was still loading, and a pass the
     // settle latch deferred is run
-    expect(settleHandler).toMatch(/if \(!mounted\.target\.isConnected\) \{/);
-    expect(settleHandler).toMatch(/mountedTooltips\.delete\(mounted\)/);
+    expect(settleHandler).toMatch(/if \(!mounted\.target\.isConnected \|\| !mounted\.element\.isConnected\) \{/);
+    expect(settleHandler).toMatch(/dropTooltip\(mounted\)/);
     expect(settleHandler).toMatch(/if \(pruneDeferred\) pruneTooltips\(\)/);
+  });
+
+  test("dropping a tooltip also removes its target listeners", () => {
+    const tooltip = fs.readFileSync(path.join(root, "public/components/tooltip/script.js"), "utf-8");
+    const dom = fs.readFileSync(path.join(root, "public/utils/card-text-dom.js"), "utf-8");
+    expect(source).toMatch(/const controller = new AbortController\(\);/);
+    expect(source).toMatch(/signal: controller\.signal/);
+    expect(source).toMatch(/tooltip\.controller\.abort\(\);/);
+    expect(source).toMatch(/\.catch\(\(\) => dropTooltip\(mounted\)\);/);
+    expect(tooltip.match(/listenerOptions\)/g)).toHaveLength(4);
+    expect(dom).not.toMatch(/element\.remove\(\)/);
+    expect(dom.match(/tooltip\.release\(\);/g)).toHaveLength(3);
+  });
+
+  test("an abandoned link hover cannot clear a newer hover", () => {
+    const dom = fs.readFileSync(path.join(root, "public/utils/card-text-dom.js"), "utf-8");
+    expect(dom).toMatch(/const finish = \(state\) => \{\s*if \(pending === state\) pending = null;/);
+    expect(dom).not.toMatch(/\n\s+pending = null;\n\s+return;/);
   });
 
   test("a mount does not walk the whole mounted set", () => {
@@ -627,7 +647,7 @@ describe("card flip", () => {
     // hiding it on mousedown took it out of hit testing, so a card clicked in
     // the hand came to rest at its un-hovered size under a motionless cursor
     expect(game).toMatch(/if \(!moved && Math\.hypot\([\s\S]{0,160}cardDiv\.classList\.add\("invisible"\)/);
-    expect(game).toMatch(/if \(!moved\) toggleCardFlip\(cardDiv\)/);
+    expect(game).toMatch(/if \(!moved && !pressedCardLink\) toggleCardFlip\(cardDiv\)/);
   });
 });
 

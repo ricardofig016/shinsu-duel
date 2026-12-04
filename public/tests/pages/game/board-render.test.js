@@ -227,7 +227,15 @@ describe("board rendering", () => {
     // event and the board is what turns it over
     const drag = read("board/drag.js");
     expect(drag).toContain("export const DRAG_THRESHOLD_PX");
-    expect(rendererBody("beginCardDrag")).toMatch(/if \(!moved\) toggleCardFlip\(cardDiv\)/);
+    expect(rendererBody("beginCardDrag")).toMatch(/if \(!moved && !pressedCardLink\) toggleCardFlip\(cardDiv\)/);
+  });
+
+  test("a card-link click on a hand card opens the link without turning the card", () => {
+    const drag = rendererBody("beginCardDrag");
+    expect(drag).toMatch(/const pressedCardLink = event\.target\?\.closest\?\.\("\.card-text-link-clickable"\) != null;/);
+    // the drag still starts so moving from text remains a normal card drag
+    expect(drag.indexOf("setDragged(")).toBeLessThan(drag.indexOf("const pressedCardLink"));
+    expect(drag).toMatch(/cleanupDropTargets\(\);\s*clearDragged\(\);/);
   });
 
   test("the card the press landed on is hidden only once the drag starts", () => {

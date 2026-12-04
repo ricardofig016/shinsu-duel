@@ -98,6 +98,7 @@ them. A tooltip built during a hover is handed that hover's pointer
 (`initialHover`) and shows for it. `addTooltip` returns a handle whose
 `release()` detaches the tooltip for good; a caller replacing a tooltip on a
 target that stays on the page (the deck count) releases the old one first.
+Dropping a tooltip also removes the listeners it attached to its target.
 
 The layer also owns the tooltip's lifetime, because a host that removes its own
 subtree cannot take a body-mounted tooltip with it. A tooltip is dropped once it
@@ -123,7 +124,7 @@ hover the links inside it. `public/utils/tooltip-pin.js` owns the pin state:
 
 - pressing Shift pins every tooltip that is showing; a pinned tooltip stops
   following the pointer and stays open when the pointer leaves its target;
-- a tooltip opened from inside a pinned tooltip is pinned too, so nested link
+- a tooltip opened from inside a pinned tooltip is placed at the pointer, then pinned, so nested link
   hovers stay readable; every other tooltip keeps its normal behavior;
 - releasing Shift, or the window losing focus, unpins everything and hides each
   tooltip unless the pointer is over its target, the tooltip itself, or a
@@ -136,7 +137,8 @@ tooltip shown before it: tooltips share one layer on the body, and a card-link
 preview's own tooltips mount before the preview, so mount order would paint
 them underneath it. A frame hides only through `hideTooltipFrame`, which fires
 `tooltip-hidden` on it. Inline-link tooltips are built per hover and drop themselves on that event
-rather than on the link's `mouseleave`, so a pinned one outlives the hover.
+rather than on the link's `mouseleave`, so a pinned one outlives the hover. A
+hover abandoned while loading cannot clear a newer hover on the same link.
 
 The tooltip's stylesheet only ever targets the tooltip's own classes. Its
 frame can host a whole component as an entry node, so an element selector such

@@ -101,6 +101,12 @@ const mountedTooltips = new Set();
  */
 let pruneDeferred = false;
 
+const dropTooltip = (tooltip) => {
+  if (!mountedTooltips.delete(tooltip)) return;
+  tooltip.controller.abort();
+  tooltip.element.remove();
+};
+
 const pruneTooltips = () => {
   if (mountedTooltips.size === 0) {
     pruneDeferred = false;
@@ -109,10 +115,7 @@ const pruneTooltips = () => {
   // a tooltip that is still loading is never dropped, so a pass that meets one
   // has to be repeated once it settles rather than decided on a half-known set
   pruneDeferred = [...mountedTooltips].some((tooltip) => !tooltip.settled);
-  for (const tooltip of staleTooltips([...mountedTooltips], (target) => target.isConnected)) {
-    tooltip.element.remove();
-    mountedTooltips.delete(tooltip);
-  }
+  for (const tooltip of staleTooltips([...mountedTooltips], (target) => target.isConnected)) dropTooltip(tooltip);
 };
 
 /**
@@ -160,10 +163,11 @@ export const mountTooltip = (hoverContainer, options = {}) => {
   const element = document.createElement("div");
   element.classList.add("tooltip-component");
   document.body.appendChild(element);
-  const mounted = { target: hoverContainer, element, settled: false, attached: hoverContainer.isConnected };
+  const controller = new AbortController();
+  const mounted = { target: hoverContainer, element, controller, settled: false, attached: hoverContainer.isConnected };
   mountedTooltips.add(mounted);
   observeTooltipTargets();
-  const loaded = loadComponent(element, "tooltip", { ...options, hoverContainer });
+  const loaded = loadComponent(element, "tooltip", { ...options, hoverContainer, signal: controller.signal });
   // A mount is not what makes a tooltip stale — the observer installed above
   // prunes on every change to the document, which is the same task a removed
   // target leaves in. Pruning here as well made every mount walk every mounted
@@ -176,15 +180,14 @@ export const mountTooltip = (hoverContainer, options = {}) => {
   loaded
     .finally(() => {
       mounted.settled = true;
-      if (!mounted.target.isConnected) {
-        mounted.element.remove();
-        mountedTooltips.delete(mounted);
+      if (!mounted.target.isConnected || !mounted.element.isConnected) {
+        dropTooltip(mounted);
         return;
       }
       if (pruneDeferred) pruneTooltips();
     })
-    .catch(() => {});
-  return { element, loaded };
+    .catch(() => dropTooltip(mounted));
+  return { element, loaded, release: () => dropTooltip(mounted) };
 };
 
 /**
@@ -194,8 +197,7 @@ export const mountTooltip = (hoverContainer, options = {}) => {
 const releaseTooltip = (element) => {
   for (const tooltip of mountedTooltips) {
     if (tooltip.element !== element) continue;
-    mountedTooltips.delete(tooltip);
-    tooltip.element.remove();
+    dropTooltip(tooltip);
     return;
   }
 };

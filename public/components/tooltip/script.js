@@ -15,6 +15,7 @@ const load = async (container, {
   iconPath = null,
   bare = false,
   initialHover = null,
+  signal = null,
 }) => {
   const tooltipFrame = container.querySelector(".tooltip-frame");
   if (bare) tooltipFrame.classList.add("tooltip-frame-bare");
@@ -58,10 +59,6 @@ const load = async (container, {
   listenForPinKey();
   const pin = tooltipPins.track({ frame: tooltipFrame, target: hoverContainer });
 
-  const show = () => {
-    showTooltipFrame(tooltipFrame);
-    tooltipPins.opened(pin);
-  };
   const follow = ({ clientX, clientY }) => {
     // A pinned tooltip stays where it was so the pointer can reach it.
     if (pin.pinned) return;
@@ -82,20 +79,24 @@ const load = async (container, {
     tooltipFrame.style.left = `${x - origin.left}px`;
     tooltipFrame.style.top = `${y - origin.top}px`;
   };
-  hoverContainer.addEventListener("mousemove", follow);
-  hoverContainer.addEventListener("mouseover", show);
+  // A nested tooltip pins as soon as it opens, and a pinned tooltip ignores
+  // pointer movement, so it must be placed first.
+  const show = (pointer) => {
+    showTooltipFrame(tooltipFrame);
+    follow(pointer);
+    tooltipPins.opened(pin);
+  };
+  const listenerOptions = signal ? { signal } : undefined;
+  hoverContainer.addEventListener("mousemove", follow, listenerOptions);
+  hoverContainer.addEventListener("mouseover", show, listenerOptions);
   // Shift released while the pointer rests on the tooltip, or on a tooltip
   // opened from it, keeps it open until the pointer leaves them.
-  hoverContainer.addEventListener("mouseout", () => tooltipPins.left(pin));
-  tooltipFrame.addEventListener("mouseleave", () => tooltipPins.left(pin));
+  hoverContainer.addEventListener("mouseout", () => tooltipPins.left(pin), listenerOptions);
+  tooltipFrame.addEventListener("mouseleave", () => tooltipPins.left(pin), listenerOptions);
 
-  // A tooltip built during a hover missed that hover's events. It is revealed
-  // first, so the frame has a box to measure before it is placed.
+  // A tooltip built during a hover missed that hover's events.
   const pointer = initialHover?.();
-  if (pointer) {
-    show();
-    follow({ clientX: pointer.x, clientY: pointer.y });
-  }
+  if (pointer) show({ clientX: pointer.x, clientY: pointer.y });
 };
 
 export default load;

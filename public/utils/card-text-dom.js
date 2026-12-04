@@ -165,6 +165,9 @@ async function buildLinkHover(segment) {
 const wireLinkHover = (span, segment) => {
   let pending = null;
   let pointer = { x: 0, y: 0 };
+  const finish = (state) => {
+    if (pending === state) pending = null;
+  };
   span.addEventListener("mousemove", (event) => {
     pointer = { x: event.clientX, y: event.clientY };
   });
@@ -177,28 +180,33 @@ const wireLinkHover = (span, segment) => {
     if (!payload || state.cancelled || !span.isConnected) {
       // a payload that never reaches a tooltip would leave its built nodes behind
       for (const entry of payload?.entries ?? []) entry.node?.remove();
-      pending = null;
+      finish(state);
       return;
     }
-    const { element, loaded } = mountTooltip(span, {
+    const tooltip = mountTooltip(span, {
       title: payload.title,
       textList: payload.entries,
       bare: payload.bare === true,
       initialHover: () => (state.cancelled ? null : pointer),
     });
-    state.tooltip = element;
-    await loaded;
+    try {
+      await tooltip.loaded;
+    } catch {
+      tooltip.release();
+      finish(state);
+      return;
+    }
     if (state.cancelled) {
-      element.remove();
+      tooltip.release();
       return;
     }
     // The tooltip owns when it hides: a Shift-pinned one outlives the hover, so
     // it is dropped when its frame hides rather than when the pointer leaves.
-    element.querySelector(".tooltip-frame")?.addEventListener(
+    tooltip.element.querySelector(".tooltip-frame")?.addEventListener(
       TOOLTIP_HIDDEN_EVENT,
       () => {
-        element.remove();
-        if (pending === state) pending = null;
+        tooltip.release();
+        finish(state);
       },
       { once: true }
     );
@@ -208,7 +216,6 @@ const wireLinkHover = (span, segment) => {
     // A loaded tooltip hides itself (and is dropped then); only a hover that
     // is still building is abandoned here.
     if (!pending || pending.loaded) return;
-    pending.tooltip?.remove();
     pending.cancelled = true;
     pending = null;
   });
